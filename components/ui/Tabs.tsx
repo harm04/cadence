@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRef, type KeyboardEvent } from 'react';
+import { ActiveMark } from './ActiveMark';
 import { cx } from './cx';
 
 export interface TabItem<V extends string> {
@@ -23,6 +24,7 @@ export interface TabsProps<V extends string> {
 /** Underlined tabs (Weekly tables, Client reports, Manage). Arrow keys move between tabs. */
 export function Tabs<V extends string>({ items, value, onChange, label, className }: TabsProps<V>) {
   const listRef = useRef<HTMLDivElement>(null);
+  const watch = items.map((t) => `${t.value}:${t.label}:${t.count ?? ''}:${t.value === value}`).join('|');
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -62,6 +64,7 @@ export function Tabs<V extends string>({ items, value, onChange, label, classNam
           </button>
         );
       })}
+      <ActiveMark rootRef={listRef} selector='[aria-selected="true"]' watch={watch} axis="x" inset={10} className="tab-mark" />
     </div>
   );
 }

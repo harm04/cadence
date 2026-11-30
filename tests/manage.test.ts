@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { firstPhaseTaskSchema, nextTaskCode } from '@/lib/manage/firstTask';
 import { AMBIGUOUS, generatePassword } from '@/lib/manage/password';
 import { decryptSecret, encryptSecret, maskSecret } from '@/lib/settings';
+
+describe('first phase and task', () => {
+  it('numbers the first task TASK-001 and continues after existing codes', () => {
+    expect(nextTaskCode([])).toBe('TASK-001');
+    expect(nextTaskCode(['TASK-001', 'TASK-014'])).toBe('TASK-015');
+    expect(nextTaskCode(['nope', 'TASK-7'])).toBe('TASK-008');
+  });
+  it('requires a phase code, phase name, title and owner', () => {
+    expect(firstPhaseTaskSchema.safeParse({ phaseCode: '', phaseName: '', title: '', ownerLabel: '' }).success).toBe(false);
+    expect(firstPhaseTaskSchema.safeParse({ phaseCode: '1P', phaseName: 'Start', title: 'Kickoff', ownerLabel: 'Admin' }).success).toBe(
+      false,
+    );
+    const good = firstPhaseTaskSchema.safeParse({ phaseCode: 'p1', phaseName: 'Onboarding', title: 'Kickoff', ownerLabel: 'Admin' });
+    expect(good.success).toBe(true);
+    if (good.success) expect(good.data.phaseCode).toBe('P1');
+  });
+});
 
 describe('password generator', () => {
   it('makes 12 characters with no look-alikes and every kind of character', () => {

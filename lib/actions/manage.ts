@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { assertCan, AuthorityError } from '@/lib/auth/permissions';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { firstPhaseTaskSchema, nextTaskCode } from '@/lib/manage/firstTask';
 import { generatePassword } from '@/lib/manage/password';
 import { getSecret, maskSecret, saveSecret, type SecretKey } from '@/lib/settings';
 import { todayIst } from '@/lib/domain/dates';
@@ -197,8 +198,7 @@ export async function insertTaskBelow(input: z.input<typeof insertInput>): Promi
     const sort = await between('tasks_master', parsed.data.afterId);
     if (sort === null) return fail('That row was removed. Reload the page.');
     const { data: codes } = await supabase.from('tasks_master').select('task_code');
-    const n = Math.max(0, ...(codes ?? []).map((c) => Number(c.task_code.slice(5)) || 0)) + 1;
-    const code = `TASK-${String(n).padStart(3, '0')}`;
+    const code = nextTaskCode((codes ?? []).map((c) => c.task_code));
     const { data, error } = await supabase
       .from('tasks_master')
       .insert({ ...above, task_code: code, title: 'New task', sort_order: sort, client_visible: true })
@@ -208,6 +208,70 @@ export async function insertTaskBelow(input: z.input<typeof insertInput>): Promi
     const { error: ownerError } = await supabase.rpc('set_task_owners', { p_task_id: data.id, p_label: above.owner_label });
     if (ownerError) return dbError(ownerError);
     return ok({ id: data.id, code });
+  } catch (err) {
+    return fromUnknownError(err);
+  }
+}
+
+/**
+ * First row in an empty tasks_master. Phases are derived from tasks, so the
+ * phase code and name travel with this task. Later rows still use insertTaskBelow.
+ */
+export async function insertFirstPhaseTask(
+  input: z.input<typeof firstPhaseTaskSchema>,
+): Promise<ActionResult<{ id: string; code: string; phaseSeq: number }>> {
+  try {
+    const parsed = firstPhaseTaskSchema.safeParse(input);
+    if (!parsed.success) return fromZodError(parsed.error);
+    const user = await requireStaffAction();
+    assertCan(user, 'manage.edit');
+    const supabase = await createClient();
+    const names = parsed.data.ownerLabel
+      .split(/[/,&]/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const [countRes, peopleRes, codesRes, lastPhaseRes] = await Promise.all([
+      supabase.from('tasks_master').select('id', { count: 'exact', head: true }).is('archived_at', null),
+      supabase.from('team_public').select('short_name').eq('is_active', true),
+      supabase.from('tasks_master').select('task_code'),
+      supabase.from('tasks_master').select('phase_seq').order('phase_seq', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (countRes.error) return dbError(countRes.error);
+    if ((countRes.count ?? 0) > 0) return fail('Tasks already exist. Use + Add task on a row.');
+    if (peopleRes.error) return dbError(peopleRes.error);
+    const known = new Set((peopleRes.data ?? []).map((p) => p.short_name.toLowerCase()));
+    if (names.length === 0 || names.some((name) => !known.has(name.toLowerCase()))) {
+      return fail('Choose an owner from the team.', { ownerLabel: 'Choose an owner from the team.' });
+    }
+    if (codesRes.error) return dbError(codesRes.error);
+    if (lastPhaseRes.error) return dbError(lastPhaseRes.error);
+    const phaseSeq = (lastPhaseRes.data?.phase_seq ?? 0) + 1;
+    const code = nextTaskCode((codesRes.data ?? []).map((c) => c.task_code));
+    const { phaseCode, phaseName, title, ownerLabel } = parsed.data;
+    const { data, error } = await supabase
+      .from('tasks_master')
+      .insert({
+        task_code: code,
+        phase_seq: phaseSeq,
+        phase_code: phaseCode,
+        phase_name: phaseName,
+        title,
+        owner_label: ownerLabel,
+        when_rule: 'Day 1',
+        offset_days: 0,
+        offset_end_days: 0,
+        sort_order: 1,
+        client_visible: true,
+      })
+      .select('id')
+      .single();
+    if (error) return dbError(error);
+    const { error: ownerError } = await supabase.rpc('set_task_owners', { p_task_id: data.id, p_label: ownerLabel });
+    if (ownerError) {
+      await supabase.from('tasks_master').delete().eq('id', data.id);
+      return dbError(ownerError);
+    }
+    return ok({ id: data.id, code, phaseSeq });
   } catch (err) {
     return fromUnknownError(err);
   }

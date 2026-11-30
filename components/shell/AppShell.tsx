@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ToastProvider } from '@/components/ui/Toast';
+import { ViewEnter } from './ViewEnter';
 import { PilotDrawer } from './PilotDrawer';
 import { ShellProvider } from './ShellContext';
 import { ShortcutsDialog } from './ShortcutsDialog';
@@ -73,7 +74,7 @@ export function AppShell({ user, counts, todayLabel, children }: AppShellProps) 
           <div className="app-body">
             <Sidebar counts={counts} />
             <main className="content" id="content">
-              {children}
+              <ViewEnter>{children}</ViewEnter>
             </main>
           </div>
         </div>

@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useDialogFocus, useEscape } from './useEscape';
+import { usePresence } from './usePresence';
 import { cx } from './cx';
 
 export interface ModalProps {
@@ -22,15 +23,18 @@ export function Modal({ open, onClose, title, titleAside, children, footer, widt
   const titleId = useId();
   const ref = useDialogFocus(open, true);
   useEscape(open, onClose);
-  if (!open) return null;
+  const presence = usePresence(open, 180);
+  if (!presence.mounted) return null;
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim" data-state={presence.state} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        inert={presence.state === 'closed' ? true : undefined}
+        data-state={presence.state}
         className={cx('modal', className)}
         style={{ width }}
       >

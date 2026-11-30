@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { forwardRef } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { headerFor, isViewOnlyPath } from '@/lib/nav';
+import { CadenceLockup } from '@/components/brand/CadenceLogo';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
 import { LiveIndicator } from './LiveIndicator';
 import { SearchBox } from './SearchBox';
@@ -36,10 +37,7 @@ export const TopBar = forwardRef<HTMLInputElement, TopBarProps>(function TopBar(
 
   return (
     <header className="top">
-      <div className="brand">
-        <div className="brand-name">CADENCE</div>
-        <div className="brand-tag">BY PIXELIZT</div>
-      </div>
+      <CadenceLockup size={28} />
       <div className="head-text">
         <h1 className="head-title">
           {title}

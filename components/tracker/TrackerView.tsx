@@ -155,7 +155,6 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
   const closeDrawer = useCallback(() => {
     selectedRef.current = null;
     setSelected(null);
-    setDetail(null);
     setDetailError(null);
     setUrl(null);
   }, []);
@@ -324,9 +323,14 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
           <span className="pfdot" aria-hidden="true" /> proof attached
         </span>
       </div>
-      {selected ? (
-        <TaskDrawer detail={detail} loading={loadingDetail} error={detailError} onClose={closeDrawer} onChanged={applyDetail} />
-      ) : null}
+      <TaskDrawer
+        open={selected !== null}
+        detail={detail}
+        loading={loadingDetail}
+        error={detailError}
+        onClose={closeDrawer}
+        onChanged={applyDetail}
+      />
     </>
   );
 }

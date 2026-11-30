@@ -10,6 +10,7 @@ import { StatusSelect } from '@/components/ui/StatusSelect';
 import { Toggle } from '@/components/ui/Toggle';
 import { useToast } from '@/components/ui/Toast';
 import { cx } from '@/components/ui/cx';
+import { usePresence } from '@/components/ui/usePresence';
 import { useShell } from '@/components/shell/ShellContext';
 import {
   addComment,
@@ -29,6 +30,7 @@ import { describeActivity, httpLabel, linkIsOk, type EntryDetail } from '@/lib/t
 import { weeklyTableLabel, type CellStatus } from '@/lib/tracker/model';
 
 interface TaskDrawerProps {
+  open: boolean;
   detail: EntryDetail | null;
   loading: boolean;
   error: string | null;
@@ -49,11 +51,12 @@ function stamp(iso: string): string {
 }
 
 /** Jira-style task drawer, 452px on the right (spec 2.6). */
-export function TaskDrawer({ detail, loading, error, onClose, onChanged }: TaskDrawerProps) {
+export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }: TaskDrawerProps) {
   const { actor, user } = useShell();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menu = usePresence(menuOpen, 140);
   const [adding, setAdding] = useState(false);
   const [newLink, setNewLink] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -114,7 +117,7 @@ export function TaskDrawer({ detail, loading, error, onClose, onChanged }: TaskD
 
   if (!detail) {
     return (
-      <Drawer open onClose={onClose} title={title} eyebrow={eyebrow}>
+      <Drawer open={open} onClose={onClose} title={title} eyebrow={eyebrow}>
         <div className="dr-loading" role="status">
           {error ?? 'Loading the task details.'}
         </div>
@@ -208,7 +211,7 @@ export function TaskDrawer({ detail, loading, error, onClose, onChanged }: TaskD
   );
 
   return (
-    <Drawer open onClose={onClose} eyebrow={eyebrow} title={task.title} subtitle={`${client.name} · ${task.when}`} footer={footer}>
+    <Drawer open={open} onClose={onClose} eyebrow={eyebrow} title={task.title} subtitle={`${client.name} · ${task.when}`} footer={footer}>
       <div className="stbar">
         <button
           type="button"
@@ -223,8 +226,8 @@ export function TaskDrawer({ detail, loading, error, onClose, onChanged }: TaskD
           {isAdmin ? <ChevronDown size={11} strokeWidth={3} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
         </button>
         {isAdmin ? <span className="text-[11.5px] text-muted">Click to change status</span> : null}
-        {menuOpen ? (
-          <div className="stmenu" role="menu" ref={menuRef} onKeyDown={onMenuKey}>
+        {menu.mounted ? (
+          <div className="stmenu pop" data-state={menu.state} role="menu" ref={menuRef} onKeyDown={onMenuKey}>
             {STATUS_MENU.map((m) => (
               <button key={m.label} type="button" role="menuitem" onClick={() => pickStatus(m.value)}>
                 <StatusChip value={m.value === null ? null : m.value} />
@@ -287,9 +290,7 @@ export function TaskDrawer({ detail, loading, error, onClose, onChanged }: TaskD
               run(() => setAdminApproval({ entryId: entry.id, value: v as 'Approved' | 'Redo' | null }), 'Admin approval saved')
             }
           />
-          <span className="text-[11.5px] text-muted">
-            {leadOk ? 'Approved marks the Tracker Done' : 'Needs Lead approval first'}
-          </span>
+          <span className="text-[11.5px] text-muted">{leadOk ? 'Approved marks the Tracker Done' : 'Needs Lead approval first'}</span>
         </div>
         <div className="k">Client-visible</div>
         <div>

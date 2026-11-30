@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { Archive, UserX, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -1074,12 +1075,70 @@ export function ManageView(props: ManageViewProps) {
   );
 }
 
+/**
+ * A cell's error as a popover in <body>, positioned from the cell, so the table's
+ * scroll wrapper can never clip it and the row never grows. It opens below the
+ * cell, flips above near the bottom of the window, and closes on scroll,
+ * resize, Escape or when focus moves to another cell.
+ */
 function CellError({ msg }: { msg?: string }) {
-  return msg ? (
-    <span className="cell-err" role="alert">
-      {msg}
-    </span>
-  ) : null;
+  const anchor = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [gone, setGone] = useState(false);
+
+  useEffect(() => setGone(false), [msg]);
+
+  useLayoutEffect(() => {
+    if (!msg || gone) return setPos(null);
+    const cell = anchor.current?.closest('td');
+    const box = tip.current?.getBoundingClientRect();
+    if (!cell || !box) return;
+    const r = cell.getBoundingClientRect();
+    const below = r.bottom + 4;
+    const top = below + box.height > window.innerHeight - 8 ? Math.max(8, r.top - box.height - 4) : below;
+    const left = Math.min(Math.max(8, r.left + 4), Math.max(8, window.innerWidth - box.width - 8));
+    setPos({ left, top });
+  }, [msg, gone]);
+
+  useEffect(() => {
+    if (!msg) return;
+    const hide = () => setGone(true);
+    const onFocus = (e: FocusEvent) => {
+      const cell = anchor.current?.closest('td');
+      if (cell && e.target instanceof Node && !cell.contains(e.target)) hide();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && hide();
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [msg]);
+
+  return (
+    <>
+      <span ref={anchor} className="cell-err-anchor" aria-hidden="true" />
+      {msg && !gone && typeof document !== 'undefined'
+        ? createPortal(
+            <span
+              ref={tip}
+              className="cell-err"
+              role="alert"
+              style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+            >
+              {msg}
+            </span>,
+            document.body,
+          )
+        : null}
+    </>
+  );
 }
 
 function TextCell({

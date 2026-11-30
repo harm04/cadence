@@ -3488,26 +3488,23 @@ input[type='checkbox']:active {
 .pw-ok {
   color: var(--done-fg);
 }
-/* The message floats under its cell instead of pushing the row taller (QA round 2, item 6). */
-.tbl td:has(.cell-err) {
-  position: relative;
+/* A cell's error is a popover in <body>, placed from the cell (see CellError), so no table wrapper clips it. */
+.cell-err-anchor {
+  display: none;
 }
 .cell-err {
-  position: absolute;
-  top: calc(100% - 5px);
-  left: 4px;
-  z-index: 6;
+  position: fixed;
+  z-index: 60;
   width: max-content;
-  max-width: 280px;
-  padding: 4px 8px;
+  max-width: 300px;
+  padding: 5px 9px;
   background: #fff;
   border: 1px solid var(--danger);
   border-radius: 4px;
   box-shadow: 0 2px 8px rgba(17, 24, 39, 0.12);
   color: var(--danger);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.35;
-  white-space: normal;
   pointer-events: none;
 }
 .cellin[aria-invalid='true'] {

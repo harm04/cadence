@@ -111,13 +111,13 @@ test.describe('Manage > Tasks', () => {
     const startCell = page.getByLabel(`Start day of ${code}`);
     await startCell.fill(String(end! + 5));
     await startCell.press('Enter');
-    await expect(row.getByRole('alert')).toContainText('must be on or after the start day');
+    await expect(page.locator('.cell-err')).toContainText('must be on or after the start day');
     await expect(page.getByLabel(`Start day of ${code}`)).toHaveValue(String(start));
     expect(one(`select offset_days from tasks_master where task_code = ${q(code)}`)).toBe(String(start));
 
     await page.getByLabel(`Start day of ${code}`).fill('-3');
     await page.getByLabel(`Start day of ${code}`).press('Enter');
-    await expect(row.getByRole('alert')).toContainText('0 or more');
+    await expect(page.locator('.cell-err')).toContainText('0 or more');
     await expect(page.getByLabel(`Start day of ${code}`)).toHaveValue(String(start));
   });
 

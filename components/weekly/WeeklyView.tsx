@@ -16,7 +16,7 @@ import { can } from '@/lib/auth/permissions';
 import { setAdminApproval, setLeadApproval } from '@/lib/actions/tracker';
 import { fetchEntryDetail } from '@/lib/tracker/fetchDetail';
 import type { MutateCell } from '@/components/tracker/TrackerView';
-import { deleteMemberTask, getAssignedProjects, loadWeeklyTable, setMemberTaskApproval, updateMemberTask } from '@/lib/actions/weekly';
+import { deleteMemberTask, getAssignedProjects, loadWeeklyCounts, loadWeeklyTable, setMemberTaskApproval, updateMemberTask } from '@/lib/actions/weekly';
 import type { ActionResult } from '@/lib/actions/result';
 import { formatDay } from '@/lib/domain/dates';
 import { STATUS_OPTIONS } from '@/lib/status';
@@ -46,6 +46,9 @@ export interface WeeklyTabMember {
   color: string | null;
   isAdmin: boolean;
 }
+
+/** Tab counts by month, kept while you move between tabs. */
+const countCache = new Map<string, Record<string, number>>();
 
 export interface WeeklyTabInfo {
   label: string;
@@ -204,7 +207,23 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
 
   // ---- rows ----
   const rows: WeeklyRow[] = useMemo(() => [...table.entries, ...table.own], [table]);
-  const byWeek = useMemo(() => groupByWeek(rows), [rows]);
+  // Counts for the other tabs load after the table shows (QA round 2, item 8).
+  const [counts, setCounts] = useState<Record<string, number>>(() => countCache.get(month) ?? {});
+  useEffect(() => {
+    if (!showTabs) return;
+    let cancelled = false;
+    const others = tabs.filter((t) => t.slug !== current.slug);
+    void loadWeeklyCounts({ month, groups: others.map((t) => ({ slug: t.slug, memberIds: t.members.map((m) => m.id) })) }).then((res) => {
+      if (cancelled || !res.ok) return;
+      countCache.set(month, { ...countCache.get(month), ...res.data });
+      setCounts((c) => ({ ...c, ...res.data }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, current.slug, showTabs]);
+  const byWeek = useMemo(() => groupByWeek(rows, month), [rows, month]);
   const due = useMemo(() => dueList(rows, table.today), [rows, table.today]);
   const ranges = weekRanges(month);
   const lastDay = `${month.slice(0, 8)}${String(daysInMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)))).padStart(2, '0')}`;
@@ -532,7 +551,9 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
               <span className="inline-flex items-center gap-1.5">
                 <Avatar name={t.members[0]?.short ?? t.label} color={t.members[0]?.color} size="sm" />
                 {t.label}
-                {t.count !== null ? <span className="c">{t.count}</span> : null}
+                {(t.slug === current.slug ? t.count : (counts[t.slug] ?? null)) !== null ? (
+                  <span className="c">{t.slug === current.slug ? t.count : counts[t.slug]}</span>
+                ) : null}
               </span>
             </Link>
           ))}

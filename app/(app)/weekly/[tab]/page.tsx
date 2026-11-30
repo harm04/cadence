@@ -54,21 +54,12 @@ export default async function WeeklyTabPage({
 
   const showTabs = can(user, 'weekly.viewAll');
   const visibleTabs = showTabs ? tabs : [current];
-  const results = await Promise.all(
-    visibleTabs.map((t) => supabase.rpc('weekly_table', { p_member_ids: t.members.map((x) => x.id), p_month: month })),
-  );
-  let table = null;
-  for (const [i, t] of visibleTabs.entries()) {
-    const res = results[i];
-    if (!res || res.error) {
-      if (t.slug === current.slug) throw new Error(`Could not load the weekly table: ${res?.error?.message ?? 'no reply'}`);
-      continue;
-    }
-    const parsed = weeklyTableSchema.parse(res.data);
-    t.count = parsed.entries.length + parsed.own.length;
-    if (t.slug === current.slug) table = parsed;
-  }
-  if (!table) throw new Error('Could not load the weekly table.');
+  // Only this person's table loads before the page shows. The other tabs'
+  // counts arrive afterwards from the browser (QA round 2, item 8).
+  const { data, error } = await supabase.rpc('weekly_table', { p_member_ids: memberIds, p_month: month });
+  if (error) throw new Error(`Could not load the weekly table: ${error.message}`);
+  const table = weeklyTableSchema.parse(data);
+  current.count = table.entries.length + table.own.length;
 
   const assignedByMember: Record<string, string[]> = {};
   for (const a of assignments ?? []) (assignedByMember[a.user_id] ??= []).push(a.client_id);

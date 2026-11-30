@@ -38,6 +38,7 @@ import {
   type LiveCard,
   type ShareRef,
 } from '@/lib/chat/model';
+import { plural } from '@/lib/format';
 import { getChatSound, playChime, setChatSoundLocal } from '@/lib/chat/chime';
 import { addBusinessDays, formatDay, formatTimeIst, todayIst } from '@/lib/domain/dates';
 import { ShareModal, type PickedShare } from './ShareModal';
@@ -466,7 +467,7 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
         <div className="chead">
           <div>
             <b id="convTitle">{current.title}</b>
-            <span className="small muted">{current.isDm ? 'Direct message' : `${current.memberCount} members`}</span>
+            <span className="small muted">{current.isDm ? 'Direct message' : plural(current.memberCount, 'member')}</span>
           </div>
           <div className="flex-1" />
           {notifyState === 'default' ? (

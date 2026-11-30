@@ -72,14 +72,19 @@ export async function saveReport(input: z.input<typeof uploadInput>): Promise<Ac
     assertCan(user, 'reports.manage');
     const supabase = await createClient();
     const d = parsed.data;
-    const { data: client } = await supabase.from('clients').select('id, client_code').eq('id', d.clientId).maybeSingle();
+    // The client lookup and the check that the PDF landed run together.
+    const folder = d.storagePath ? d.storagePath.split('/').slice(0, 2).join('/') : null;
+    const [{ data: client }, listed] = await Promise.all([
+      supabase.from('clients').select('id, client_code').eq('id', d.clientId).maybeSingle(),
+      d.storagePath && folder
+        ? supabase.storage.from('client-reports').list(folder, { search: d.storagePath.split('/')[2] })
+        : Promise.resolve(null),
+    ]);
     if (!client) return fail('That client was removed.');
     if (d.storagePath) {
       if (!d.storagePath.startsWith(`${client.client_code}/${d.month}/`))
         return fail('The file was uploaded for a different client or month. Try again.');
-      const folder = d.storagePath.split('/').slice(0, 2).join('/');
-      const { data: files } = await supabase.storage.from('client-reports').list(folder, { search: d.storagePath.split('/')[2] });
-      if (!files?.length) return fail('The PDF did not finish uploading. Try again.');
+      if (!listed?.data?.length) return fail('The PDF did not finish uploading. Try again.');
     }
     const [y, m] = d.month.split('-').map(Number) as [number, number];
     const { data, error } = await supabase

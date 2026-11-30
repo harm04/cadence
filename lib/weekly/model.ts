@@ -87,10 +87,19 @@ export function daysLate(row: WeeklyRow, today: string): number {
   return diff > 0 ? diff : 0;
 }
 
-/** Rows sorted into the four weeks. */
-export function groupByWeek(rows: readonly WeeklyRow[]): Record<1 | 2 | 3 | 4, WeeklyRow[]> {
+/**
+ * Rows sorted into the four weeks. With `month`, a row due before that month
+ * (this week's rows from the month before) goes to Week 1 and one due after
+ * it to Week 4, so rows pulled in from the current week still show.
+ */
+export function groupByWeek(rows: readonly WeeklyRow[], month?: string): Record<1 | 2 | 3 | 4, WeeklyRow[]> {
   const out: Record<1 | 2 | 3 | 4, WeeklyRow[]> = { 1: [], 2: [], 3: [], 4: [] };
-  for (const r of rows) out[weekOfMonth(r.due)].push(r);
+  const first = month ? monthStart(month) : null;
+  for (const r of rows) {
+    const k = first ? monthStart(r.due) : null;
+    if (first && k !== first) out[k! < first ? 1 : 4].push(r);
+    else out[weekOfMonth(r.due)].push(r);
+  }
   for (const k of [1, 2, 3, 4] as const) out[k].sort((a, b) => a.due.localeCompare(b.due));
   return out;
 }

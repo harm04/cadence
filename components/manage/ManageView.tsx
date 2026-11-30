@@ -91,7 +91,10 @@ export function ManageView(props: ManageViewProps) {
   const [projectsFor, setProjectsFor] = useState<{ id: string; short: string } | null>(null);
   const [clientModal, setClientModal] = useState<{ afterId: string | null } | null>(null);
   const [memberModal, setMemberModal] = useState<{ afterId: string | null } | null>(null);
+  const [memberDraft, setMemberDraft] = useState<{ name: string; function: string; email: string } | null>(null);
   const [phaseModal, setPhaseModal] = useState(false);
+  /** What was typed, kept when a phase save is refused so nothing has to be typed again. */
+  const [phaseDraft, setPhaseDraft] = useState<{ phaseCode: string; phaseName: string; title: string; ownerLabel: string } | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [adding, setAdding] = useState(false);
   const [revs, setRevs] = useState<Record<string, number>>({});
@@ -739,7 +742,8 @@ export function ManageView(props: ManageViewProps) {
                       id={t.id}
                       name={`${t.code} ${t.title}`}
                       highlight={highlight === t.id}
-                      onInsert={adding ? undefined : () => void addTask(t.id)}
+                      pending={t.id.startsWith('tmp-')}
+                      onInsert={adding || t.id.startsWith('tmp-') ? undefined : () => void addTask(t.id)}
                     >
                       <td className="text-muted">{i + 1}</td>
                       <td className="whitespace-nowrap font-semibold">{t.code}</td>
@@ -842,7 +846,14 @@ export function ManageView(props: ManageViewProps) {
                   const projects = projectsOf(m.id);
                   const names = projects.map((id) => clients.find((c) => c.id === id)?.name).filter(Boolean) as string[];
                   return (
-                    <SortableRow key={m.id} id={m.id} name={m.name} highlight={highlight === m.id} onInsert={() => setMemberModal({ afterId: m.id })}>
+                    <SortableRow
+                      key={m.id}
+                      id={m.id}
+                      name={m.name}
+                      highlight={highlight === m.id}
+                      pending={m.id.startsWith('tmp-')}
+                      onInsert={m.id.startsWith('tmp-') ? undefined : () => setMemberModal({ afterId: m.id })}
+                    >
                       <td className="font-semibold">
                         <div className="flex items-center gap-2">
                           <Avatar name={m.short} color={m.color} size="sm" />
@@ -962,13 +973,41 @@ export function ManageView(props: ManageViewProps) {
         owners={ownerChoices}
         defaultOwner={team.find((m) => m.isAdmin)?.short ?? team[0]?.short ?? ''}
         onClose={() => setPhaseModal(false)}
+        draft={phaseDraft}
         onSave={async (input) => {
-          const res = await insertPhase(input);
-          if (!res.ok) return res;
-          remember([res.data.task]);
-          setPhases((ps) => [...ps.filter((p) => p.seq !== res.data.phase.seq), res.data.phase].sort((a, b) => a.seq - b.seq));
-          setTasks((ts) => [...ts, res.data.task]);
+          // Show the phase and its task at once; the server's row replaces them when it answers.
+          const tmpId = `tmp-${crypto.randomUUID()}`;
+          const seq = Math.max(0, ...phases.map((p) => p.seq)) + 1;
+          const phase = { seq, code: input.phaseCode.trim().toUpperCase(), name: input.phaseName.trim() };
+          const temp: ManageTask = {
+            id: tmpId,
+            code: '...',
+            phaseSeq: seq,
+            title: input.title.trim(),
+            owner: input.ownerLabel,
+            when: 'Day 1',
+            start: 0,
+            end: 0,
+            visible: true,
+          };
+          setPhaseDraft(null);
+          setPhases((ps) => [...ps, phase].sort((a, b) => a.seq - b.seq));
+          setTasks((ts) => [...ts, temp]);
+          setPhaseSeq(seq);
           setPhaseModal(false);
+          const res = await insertPhase(input);
+          if (!res.ok) {
+            setPhases((ps) => ps.filter((p) => p.seq !== seq));
+            setTasks((ts) => ts.filter((t) => t.id !== tmpId));
+            setPhaseSeq(phases[0]?.seq ?? 1);
+            setPhaseDraft(input);
+            setPhaseModal(true);
+            toast(res.error, { tone: 'error', duration: 6000 });
+            return res;
+          }
+          remember([res.data.task]);
+          setPhases((ps) => [...ps.filter((p) => p.seq !== seq && p.seq !== res.data.phase.seq), res.data.phase].sort((a, b) => a.seq - b.seq));
+          setTasks((ts) => ts.map((t) => (t.id === tmpId ? res.data.task : t)));
           setPhaseSeq(res.data.phase.seq);
           setHighlight(res.data.task.id);
           setFocusId(res.data.task.id);
@@ -998,13 +1037,34 @@ export function ManageView(props: ManageViewProps) {
         open={memberModal !== null}
         team={[...team, ...inactiveTeam]}
         onClose={() => setMemberModal(null)}
+        draft={memberDraft}
         onSave={async (v) => {
           const afterId = memberModal?.afterId ?? null;
-          const res = await addTeamMember({ ...v, afterId: afterId ?? undefined });
-          if (!res.ok) return res;
-          remember([res.data.member]);
-          setTeam((ms) => placeAfter(ms, afterId, res.data.member));
+          // The row shows at once; the server's row replaces it when the account is ready.
+          const tmpId = `tmp-${crypto.randomUUID()}`;
+          const temp: ManageMember = {
+            id: tmpId,
+            name: v.name,
+            short: v.name.split(/\s+/)[0] ?? v.name,
+            function: v.function,
+            email: v.email,
+            isAdmin: false,
+            isLead: false,
+            color: null,
+          };
+          setMemberDraft(null);
+          setTeam((ms) => placeAfter(ms, afterId, temp));
           setMemberModal(null);
+          const res = await addTeamMember({ ...v, afterId: afterId ?? undefined });
+          if (!res.ok) {
+            setTeam((ms) => ms.filter((m) => m.id !== tmpId));
+            setMemberDraft(v);
+            setMemberModal({ afterId });
+            toast(res.error, { tone: 'error', duration: 6000 });
+            return res;
+          }
+          remember([res.data.member]);
+          setTeam((ms) => ms.map((m) => (m.id === tmpId ? res.data.member : m)));
           setHighlight(res.data.member.id);
           toast(`${res.data.member.name} added · weekly table created. Their first password is under the eye icon.`);
           return res;
@@ -1344,6 +1404,7 @@ function PhaseModal({
   defaultOwner,
   onClose,
   onSave,
+  draft,
 }: {
   open: boolean;
   first: boolean;
@@ -1352,6 +1413,7 @@ function PhaseModal({
   defaultOwner: string;
   onClose: () => void;
   onSave: (v: { phaseCode: string; phaseName: string; title: string; ownerLabel: string }) => Promise<ActionResult<unknown>>;
+  draft?: { phaseCode: string; phaseName: string; title: string; ownerLabel: string } | null;
 }) {
   const [code, setCode] = useState(defaultCode);
   const [name, setName] = useState('');
@@ -1361,12 +1423,13 @@ function PhaseModal({
   const { errors, setErrors, field } = useFormErrors();
   useEffect(() => {
     if (!open) return;
-    setCode(defaultCode);
-    setName('');
-    setTitle('');
-    setOwner(defaultOwner);
+    setCode(draft?.phaseCode ?? defaultCode);
+    setName(draft?.phaseName ?? '');
+    setTitle(draft?.title ?? '');
+    setOwner(draft?.ownerLabel ?? defaultOwner);
     setErrors({});
-  }, [open, defaultCode, defaultOwner, setErrors]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const ready = code.trim() && name.trim() && title.trim() && owner && owners.length > 0;
   async function submit() {
     if (!ready || busy) return;
@@ -1445,11 +1508,13 @@ function NewMemberModal({
   team,
   onClose,
   onSave,
+  draft,
 }: {
   open: boolean;
   team: ManageMember[];
   onClose: () => void;
   onSave: (v: { name: string; function: string; email: string }) => Promise<ActionResult<unknown>>;
+  draft?: { name: string; function: string; email: string } | null;
 }) {
   const [name, setName] = useState('');
   const [fn, setFn] = useState('');
@@ -1459,11 +1524,12 @@ function NewMemberModal({
   const { errors, setErrors, field } = useFormErrors();
   useEffect(() => {
     if (!open) return;
-    setName('');
-    setFn('');
-    setEmail('');
+    setName(draft?.name ?? '');
+    setFn(draft?.function ?? '');
+    setEmail(draft?.email ?? '');
     setTouched(false);
     setErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, setErrors]);
   const emailOk = EMAIL_RE.test(email.trim());
   const emailTaken = emailOk && team.some((m) => m.email.toLowerCase() === email.trim().toLowerCase());

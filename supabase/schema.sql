@@ -719,6 +719,7 @@ declare
   v_key text;
   v_entity_id text;
   v_action text;
+  v_prev record;
   v_secret text[] := array['password_display_encrypted_for_admin_handoff', 'groq_api_key_enc',
                            'gemini_api_key_enc', 'slack_webhook_url_enc', 'resend_api_key_enc'];
 begin
@@ -770,6 +771,32 @@ begin
       when (select array_agg(k) from jsonb_object_keys(v_after) k) = array['sort_order'] then 'reordered'
       else 'updated'
     end;
+  end if;
+
+  -- QA round 2 (item 7): quick repeat changes of the same field by the same
+  -- person fold into one entry that runs from the first value to the last, and
+  -- disappears when the value ends where it began.
+  if tg_op = 'UPDATE' and v_action in ('client_visible_changed', 'status_changed') then
+    select l.id, l.before into v_prev
+      from public.activity_log l
+     where l.entity_type = tg_table_name and l.entity_id = v_entity_id
+     order by l.id desc
+     limit 1;
+    if v_prev.id is not null
+       and exists (select 1 from public.activity_log l
+                    where l.id = v_prev.id and l.action = v_action
+                      and l.actor_id is not distinct from public.my_profile_id()
+                      and l.created_at > now() - interval '60 seconds') then
+      -- A single field that is back where the entry began: drop the entry.
+      if (select count(*) from jsonb_object_keys(v_after)) = 1
+         and (v_prev.before -> (select k from jsonb_object_keys(v_after) k)) is not distinct from
+             (v_after -> (select k from jsonb_object_keys(v_after) k)) then
+        delete from public.activity_log where id = v_prev.id;
+      else
+        update public.activity_log set after = v_after, created_at = now() where id = v_prev.id;
+      end if;
+      return new;
+    end if;
   end if;
 
   insert into public.activity_log (actor_id, entity_type, entity_id, action, before, after)
@@ -959,10 +986,21 @@ declare
   v_to date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
   v_entries jsonb;
   v_own jsonb;
+  -- The range actually read. QA round 2 (item 2): when the current Monday to
+  -- Sunday week crosses into this month from the next or previous one, its
+  -- rows are included too, so Weekly lists every task Today counts for the week.
+  v_rf date := date_trunc('month', p_month)::date;
+  v_rt date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
+  v_ws date := public.week_start_ist(public.today_ist());
+  v_we date := public.week_start_ist(public.today_ist()) + 6;
 begin
   -- Staff, or the service role (monthly_archive job).
   if not public.is_staff() and current_user <> 'service_role' then
     raise exception 'Only Pixelizt team members can open weekly tables.' using errcode = 'insufficient_privilege';
+  end if;
+  if current_user <> 'service_role' and v_ws <= v_rt and v_we >= v_rf then
+    v_rf := least(v_rf, v_ws);
+    v_rt := greatest(v_rt, v_we);
   end if;
 
   with cells as (
@@ -973,7 +1011,7 @@ begin
       join public.clients c on c.id = e.client_id and c.archived_at is null
       join public.tasks_master t on t.id = e.task_id and t.archived_at is null
      where e.status is distinct from 'NA'
-       and (e.due_date + 7 * e.carried_over_count) between v_from and v_to
+       and (e.due_date + 7 * e.carried_over_count) between v_rf and v_rt
   )
   select coalesce(jsonb_agg(jsonb_build_object(
            'kind', 'entry', 'id', x.id, 'clientId', c.id, 'clientCode', c.client_code, 'clientName', c.name,
@@ -1003,7 +1041,7 @@ begin
     join public.users_profile p on p.id = m.owner_id
     left join public.clients c on c.id = m.client_id
    where m.owner_id = any (p_member_ids)
-     and m.due_date between v_from and v_to;
+     and m.due_date between v_rf and v_rt;
 
   return jsonb_build_object('entries', v_entries, 'own', v_own, 'from', v_from, 'to', v_to, 'today', public.today_ist());
 end

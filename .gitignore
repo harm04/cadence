@@ -1,0 +1,28 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.local
+.env.*.local
+.vercel
+.DS_Store
+.test-credentials.local.json
+
+# Secrets and local-only files (never commit)
+.env*
+!.env.example
+*.pem
+*.key
+.test-credentials*
+*credentials*.json
+# Logs, backups, local artifacts
+*.log
+npm-debug.log*
+backups/
+screenshots/
+supabase/.temp/
+.idea/
+.vscode/

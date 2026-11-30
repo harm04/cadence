@@ -1,0 +1,448 @@
+-- =====================================================================
+-- LOCAL TESTING ONLY. RLS and business-rule smoke test.
+-- Runs against a database prepared with local-supabase-stub.sql,
+-- schema.sql, policies.sql, local-users.sql and seed.sql. Every check
+-- raises an exception on failure; the transaction is rolled back at the end.
+-- =====================================================================
+\set ON_ERROR_STOP 1
+begin;
+
+create function pg_temp.act_as(p_user uuid) returns void language plpgsql as $$
+begin
+  execute 'reset role';
+  if p_user is null then
+    perform set_config('request.jwt.claims', '', true);
+  else
+    perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+  end if;
+end
+$$;
+
+create function pg_temp.expect(p_ok boolean, p_msg text) returns void language plpgsql as $$
+begin
+  if not coalesce(p_ok, false) then
+    raise exception 'FAILED: %', p_msg;
+  end if;
+  raise notice 'ok  %', p_msg;
+end
+$$;
+
+-- True when the statement raises (RLS refusal or a business rule). Runs in a subtransaction.
+create function pg_temp.fails(p_sql text) returns boolean language plpgsql as $$
+begin
+  execute p_sql;
+  return false;
+exception when others then
+  return true;
+end
+$$;
+
+-- Ids used below
+create temp table ids as
+select
+  (select id from public.clients where client_code = 'PXL-024') as client_a,     -- Member 5 assigned
+  (select id from public.clients where client_code = 'PXL-029') as client_b, -- Member 4 assigned, not Member 5
+  (select id from public.tasks_master where task_code = 'TASK-001') as admin_task,
+  (select t.id from public.tasks_master t where t.owner_label = 'Member 4 / Member 5' order by t.sort_order limit 1) as offpage_task,
+  (select t.id from public.tasks_master t where t.owner_label = 'Member 1' order by t.sort_order limit 1) as member1_task,
+  (select id from public.chat_channels where name = 'seo-team') as seo_team;
+grant select on ids to authenticated;
+
+-- Staff can read; anon has nothing ----------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+select pg_temp.expect((select count(*) from public.tracker_entries) = 8961, 'member reads all 8,961 tracker entries');
+select pg_temp.expect((select count(*) from public.clients) = 29, 'member reads 29 clients');
+
+-- Member cannot change Tracker status (RLS filters the update to 0 rows)
+with u as (
+  update public.tracker_entries set status = 'Done'
+  where client_id = (select client_a from ids) and task_id = (select offpage_task from ids) returning 1
+)
+select pg_temp.expect((select count(*) from u) = 0, 'member cannot change a Tracker status');
+
+do $$ begin
+  perform 1 from public.app_settings;
+  raise exception 'FAILED: member read app_settings';
+exception when insufficient_privilege then raise notice 'ok  member cannot read app_settings';
+end $$;
+
+do $$ begin
+  perform password_display_encrypted_for_admin_handoff from public.users_profile;
+  raise exception 'FAILED: member read password column';
+exception when insufficient_privilege then raise notice 'ok  member cannot read the encrypted password column';
+end $$;
+
+select pg_temp.expect((select count(*) from public.team_public) = 8, 'team_public lists 8 members');
+
+-- Member may change only own chat_sound
+update public.users_profile set chat_sound = false where id = '00000000-0000-0000-0000-000000000006';
+select pg_temp.expect((select not chat_sound from public.users_profile where short_name = 'Member 5'), 'member turns own chat sound off');
+do $$ begin
+  update public.users_profile set role = 'admin' where id = '00000000-0000-0000-0000-000000000006';
+  raise exception 'FAILED: member promoted self';
+exception when insufficient_privilege then raise notice 'ok  member cannot promote self';
+end $$;
+
+-- Lead approval: member denied, lead on assigned client allowed
+do $$ begin
+  perform public.set_lead_approval(
+    (select id from public.tracker_entries where client_id = (select client_a from ids) and task_id = (select offpage_task from ids)),
+    'Approved');
+  raise exception 'FAILED: member set lead approval';
+exception when insufficient_privilege then raise notice 'ok  member cannot set lead approval';
+end $$;
+
+-- Evidence links: own task on assigned client allowed, unassigned client denied
+insert into public.evidence_links (tracker_entry_id, url, added_by)
+select e.id, 'https://example.com/proof', '00000000-0000-0000-0000-000000000006'
+from public.tracker_entries e where e.client_id = (select client_a from ids) and e.task_id = (select offpage_task from ids);
+select pg_temp.expect(true, 'member adds proof link to own task on assigned client');
+do $$ begin
+  insert into public.evidence_links (tracker_entry_id, url, added_by)
+  select e.id, 'https://example.com/proof', '00000000-0000-0000-0000-000000000006'
+  from public.tracker_entries e where e.client_id = (select client_b from ids) and e.task_id = (select offpage_task from ids);
+  raise exception 'FAILED: member added link on unassigned client';
+exception when insufficient_privilege then raise notice 'ok  member cannot add proof link on an unassigned client';
+end $$;
+
+-- Member weekly task: approvals stripped on insert, cannot self-approve
+insert into public.member_tasks (owner_id, client_id, title, due_date, lead_approval, admin_approval)
+values ('00000000-0000-0000-0000-000000000006', (select client_a from ids), 'Instagram Reel', date '2026-11-30', 'Approved', 'Approved');
+select pg_temp.expect((select lead_approval is null and admin_approval is null from public.member_tasks where title = 'Instagram Reel'),
+  'member cannot pre-approve own task');
+do $$ begin
+  update public.member_tasks set lead_approval = 'Approved' where title = 'Instagram Reel';
+  raise exception 'FAILED: member self-approved';
+exception when insufficient_privilege then raise notice 'ok  member cannot lead-approve own task';
+end $$;
+
+-- Chat: Member 3 is not in #seo-team -----------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000004'); -- Member 3
+select pg_temp.expect((select count(*) from public.chat_channels where name = 'seo-team') = 0, 'non-member cannot see #seo-team');
+do $$ begin
+  insert into public.chat_messages (channel_id, sender_id, body)
+  values ((select seo_team from ids), '00000000-0000-0000-0000-000000000004', 'hello');
+  raise exception 'FAILED: non-member posted';
+exception when insufficient_privilege then raise notice 'ok  non-member cannot post in #seo-team';
+end $$;
+select pg_temp.expect((select count(*) from public.chat_channels where name = 'general') = 1, 'member sees #general');
+
+-- Lead ---------------------------------------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002'); -- Member 1
+select pg_temp.expect(
+  (public.set_lead_approval(
+     (select id from public.tracker_entries where client_id = (select client_a from ids) and task_id = (select member1_task from ids)),
+     'Approved')).lead_approval = 'Approved',
+  'lead approves a task on an assigned client');
+with u as (update public.tracker_entries set status = 'Done' where client_id = (select client_a from ids) returning 1)
+select pg_temp.expect((select count(*) from u) = 0, 'lead cannot change Tracker status directly');
+select pg_temp.expect((public.set_member_task_lead_approval((select id from public.member_tasks where title = 'Instagram Reel'), 'Approved')).lead_approval = 'Approved',
+  'lead approves a member task');
+
+-- Admin --------------------------------------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+do $$ begin
+  update public.tracker_entries set admin_approval = 'Approved'
+  where client_id = (select client_a from ids) and task_id = (select offpage_task from ids);
+  raise exception 'FAILED: admin approved without lead approval';
+exception when check_violation then raise notice 'ok  admin approval needs lead approval first';
+end $$;
+
+update public.tracker_entries set admin_approval = 'Approved'
+where client_id = (select client_a from ids) and task_id = (select member1_task from ids);
+select pg_temp.expect(
+  (select status = 'Done' and admin_approved_by = '00000000-0000-0000-0000-000000000001'
+   from public.tracker_entries where client_id = (select client_a from ids) and task_id = (select member1_task from ids)),
+  'admin approval after lead approval marks the cell Done');
+
+update public.tracker_entries set admin_approval = 'Approved'
+where client_id = (select client_a from ids) and task_id = (select admin_task from ids);
+select pg_temp.expect(
+  (select status = 'Done' from public.tracker_entries where client_id = (select client_a from ids) and task_id = (select admin_task from ids)),
+  'Admin-owned task needs no lead approval');
+
+select pg_temp.expect(
+  (select count(*) from public.activity_log where entity_type = 'tracker_entries' and action = 'admin_approval_changed'
+     and actor_id = '00000000-0000-0000-0000-000000000001') = 2,
+  'status changes are written to activity_log');
+
+do $$ begin
+  update public.users_profile set role = 'member' where short_name = 'Admin';
+  raise exception 'FAILED: last admin removed';
+exception when check_violation then raise notice 'ok  last Admin cannot be removed';
+end $$;
+
+-- Dates recompute and auto-create
+update public.clients set onboarding_date = date '2026-10-22' where client_code = 'PXL-024';
+select pg_temp.expect(
+  (select start_date = date '2026-10-22' from public.tracker_entries where client_id = (select client_a from ids) and task_id = (select admin_task from ids)),
+  'changing onboarding date recomputes windows');
+
+insert into public.clients (client_code, name, onboarding_date, sort_order) values ('PXL-030', 'Test Client', date '2026-11-29', 0);
+select pg_temp.expect(
+  (select count(*) from public.tracker_entries e join public.clients c on c.id = e.client_id where c.client_code = 'PXL-030') = 309,
+  'new client gets 309 tracker entries');
+select pg_temp.expect(
+  (select count(*) from public.activity_log where entity_type = 'clients' and action = 'created') = 1,
+  'new client logged once (not 309 times)');
+
+insert into public.tasks_master (task_code, phase_seq, phase_code, phase_name, title, owner_label, when_rule, offset_days, offset_end_days, sort_order)
+values ('TASK-310', 3, 'P2', 'M2 Launch & optimization', 'Instagram Reel (new)', 'Member 4 / Member 5', 'Day 35 - 40', 34, 39, 1000);
+select pg_temp.expect(
+  (select count(*) from public.tracker_entries e join public.tasks_master t on t.id = e.task_id where t.task_code = 'TASK-310') = 30,
+  'new task gets one entry per client');
+
+-- Tracker grid read and evidence guard ----------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+select pg_temp.expect(
+  jsonb_array_length(public.tracker_grid() -> 'tasks') = (select count(*) from public.tasks_master where archived_at is null)
+  and jsonb_array_length(public.tracker_grid() -> 'clients') = (select count(*) from public.clients where archived_at is null)
+  and not exists (
+    select 1 from jsonb_array_elements(public.tracker_grid() -> 'clients') c
+    where length(c ->> 's') <> (select count(*) from public.tasks_master where archived_at is null)
+       or length(c ->> 'p') <> length(c ->> 's') or length(c ->> 'v') <> length(c ->> 's')),
+  'tracker_grid returns one status, proof and visibility character per task for every client');
+select pg_temp.expect(
+  (select count(*) from jsonb_array_elements(public.tracker_grid() -> 'clients') c, regexp_matches(c ->> 'p', '1', 'g')) >= 1,
+  'tracker_grid flags cells with proof links');
+insert into public.evidence_links (tracker_entry_id, url, http_status, added_by)
+select e.id, 'https://example.com/faked', 200, public.my_profile_id()
+  from public.tracker_entries e
+ where e.client_id = (select client_a from ids) and e.task_id = (select offpage_task from ids);
+select pg_temp.expect(
+  (select http_status from public.evidence_links where url = 'https://example.com/faked') is null,
+  'member cannot fake an HTTP 200 on a proof link');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c1');
+do $$ begin
+  perform public.tracker_grid();
+  raise exception 'FAILED: portal user opened the Tracker grid';
+exception when insufficient_privilege then raise notice 'ok  portal user cannot open the Tracker grid';
+end $$;
+
+-- Shared weekly tab and per-client Client-visible ----------------------
+select pg_temp.act_as(null);
+select pg_temp.expect(
+  (select count(*) from public.users_profile where weekly_tab = 'Member 2 / Member 3') = 2
+  and (select count(*) from public.users_profile where weekly_tab is null) = 6,
+  'Member 2 and Member 3 share one weekly tab, the rest have their own');
+select pg_temp.expect(
+  not exists (
+    select 1 from public.tracker_entries e join public.tasks_master t on t.id = e.task_id
+    where e.client_visible is distinct from t.client_visible and t.task_code <> 'TASK-310'
+  ),
+  'client_visible on each cell starts from tasks_master.client_visible');
+select pg_temp.expect(
+  (select count(*) from public.tasks_master where when_rule like '%' || chr(8211) || '%') = 0,
+  'no en dash in When labels');
+
+-- Admin hides one cell for one client only; the other 28 clients keep it.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+update public.tracker_entries set client_visible = false
+ where client_id = (select client_a from ids) and task_id = (select offpage_task from ids);
+select pg_temp.expect(
+  (select count(*) from public.tracker_entries
+    where task_id = (select offpage_task from ids) and client_visible) =
+  (select count(*) from public.tracker_entries where task_id = (select offpage_task from ids)) - 1,
+  'Client-visible toggle changes one client only');
+select pg_temp.expect(
+  exists (select 1 from public.activity_log where action = 'client_visible_changed'),
+  'Client-visible change is in the activity log');
+-- Mark it Done in the past so the portal would otherwise see it.
+update public.tracker_entries set status = 'Done', due_date = public.today_ist() - 1
+ where client_id = (select client_a from ids) and task_id = (select offpage_task from ids);
+update public.tracker_entries set status = 'Done', due_date = public.today_ist() - 1, client_visible = true
+ where client_id = (select client_a from ids) and task_id = (select admin_task from ids);
+
+-- Member cannot flip Client-visible
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+with u as (
+  update public.tracker_entries set client_visible = true
+  where client_id = (select client_a from ids) and task_id = (select offpage_task from ids) returning 1
+)
+select pg_temp.expect((select count(*) from u) = 0, 'member cannot change Client-visible');
+
+-- Weekly tables and Weekly links (phase 3) -------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+select pg_temp.expect(
+  jsonb_array_length(public.weekly_table(array['00000000-0000-0000-0000-000000000006'::uuid], date_trunc('month', public.today_ist())::date) -> 'entries') >= 0,
+  'member can load own weekly table');
+select pg_temp.expect(
+  not exists (
+    select 1 from jsonb_array_elements(public.weekly_table(array['00000000-0000-0000-0000-000000000006'::uuid], date_trunc('month', public.today_ist())::date) -> 'entries') e
+    where (e ->> 'status') = 'NA'),
+  'weekly table leaves out NA cells');
+select pg_temp.expect(
+  not exists (
+    select 1 from jsonb_array_elements(public.weekly_table(array['00000000-0000-0000-0000-000000000006'::uuid], date_trunc('month', public.today_ist())::date) -> 'entries') e
+    where not exists (select 1 from public.client_assignments a
+                       where a.user_id = '00000000-0000-0000-0000-000000000006' and a.client_id = (e ->> 'clientId')::uuid)),
+  'weekly table rows are only on assigned clients');
+insert into public.member_tasks (owner_id, title, due_date)
+values ('00000000-0000-0000-0000-000000000006', 'Member 5 own task', public.today_ist());
+select pg_temp.expect((select count(*) from public.member_tasks where title = 'Member 5 own task') = 1, 'member adds an own task');
+select pg_temp.expect(
+  pg_temp.fails($$insert into public.member_tasks (owner_id, title, due_date)
+                  values ('00000000-0000-0000-0000-000000000005', 'for Member 4', public.today_ist())$$),
+  'member cannot add a task to another table');
+select pg_temp.fails($$update public.member_tasks set admin_approval = 'Approved' where title = 'Member 5 own task'$$);
+select pg_temp.expect(
+  (select admin_approval from public.member_tasks where title = 'Member 5 own task') is null,
+  'member cannot approve own task');
+select pg_temp.expect(
+  pg_temp.fails($$insert into public.weekly_links (week_id, week_label, client_type, task_name)
+                  select id, week_label, 'Restaurant', 'Forum' from public.weekly_link_weeks limit 1$$),
+  'member cannot edit Weekly links');
+select pg_temp.expect(
+  pg_temp.fails($$insert into public.client_assignments (client_id, user_id)
+                  select id, '00000000-0000-0000-0000-000000000006' from public.clients
+                   where id not in (select client_id from public.client_assignments where user_id = '00000000-0000-0000-0000-000000000006') limit 1$$),
+  'member cannot assign clients');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002'); -- Member 1
+insert into public.weekly_links (week_id, week_label, client_type, task_name)
+select id, week_label, 'Restaurant', 'Forum' from public.weekly_link_weeks limit 1;
+select pg_temp.expect((select count(*) from public.weekly_links where task_name = 'Forum') >= 1, 'Member 1 edits Weekly links');
+select pg_temp.expect((select count(*) from public.member_tasks where title = 'Member 5 own task') = 1, 'lead reads member tasks');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect(
+  pg_temp.fails($$select public.weekly_table(array['00000000-0000-0000-0000-000000000006'::uuid], public.today_ist())$$)
+  and jsonb_array_length(public.assigned_projects('00000000-0000-0000-0000-000000000006')) = 0,
+  'portal user gets nothing from weekly functions');
+
+-- Manage (phase 4) ---------------------------------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+select pg_temp.expect(
+  pg_temp.fails($$select public.reorder_rows('clients', array(select id from public.clients order by sort_order desc))$$),
+  'member cannot reorder clients');
+select pg_temp.expect(
+  pg_temp.fails($$select public.set_task_owners((select member1_task from ids), 'Member 5')$$),
+  'member cannot change task owners');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+create temp table last_member as select id from public.users_profile order by sort_order desc, id limit 1;
+grant select on last_member to authenticated;
+select pg_temp.expect(
+  public.reorder_rows('team', array(select id from public.users_profile order by sort_order desc, id)) > 0,
+  'Admin reorders the team in one call');
+select pg_temp.expect(
+  (select id from public.users_profile order by sort_order limit 1) = (select id from last_member),
+  'the new team order is saved');
+select public.set_task_owners((select member1_task from ids), 'Member 1 / Member 5');
+select pg_temp.expect(
+  (select count(*) from public.task_owners where task_id = (select member1_task from ids)) = 2
+  and (select owner_label from public.tasks_master where id = (select member1_task from ids)) = 'Member 1 / Member 5',
+  'Admin sets task owners from a label');
+select pg_temp.expect(
+  pg_temp.fails($$select public.set_task_owners((select member1_task from ids), 'Nobody')$$),
+  'unknown owner names are refused');
+select pg_temp.expect(
+  pg_temp.fails($$update public.users_profile set role = 'member' where short_name = 'Admin'$$),
+  'the last Admin cannot be removed');
+
+-- Client 360, reports and weekly messages (phase 5) -------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+update public.tracker_entries set status = 'Done'
+ where client_id = (select client_a from ids) and task_id = (select offpage_task from ids);
+select pg_temp.expect(
+  (select done_at from public.tracker_entries where client_id = (select client_a from ids) and task_id = (select offpage_task from ids)) is not null,
+  'marking Done stamps done_at');
+select pg_temp.expect(
+  jsonb_array_length(public.client_360((select client_a from ids)) -> 'doneThisWeek') >= 1,
+  'Client 360 lists tasks done this week');
+select pg_temp.expect(
+  jsonb_array_length(public.weekly_message_facts((select client_a from ids), public.week_start_ist()) -> 'done') >= 1,
+  'weekly message facts include this week''s Done task');
+insert into public.client_reports (client_id, month_label, month_date, report_type, file_url, hidden_from_client)
+values ((select client_a from ids), 'November 2026', '2026-11-01', 'Monthly SEO report', 'https://drive.google.com/file/d/x', true);
+select pg_temp.expect(
+  public.weekly_message_facts((select client_a from ids), public.week_start_ist()) -> 'report' = 'null'::jsonb,
+  'a hidden report is not mentioned to the client');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+select pg_temp.expect((public.client_360((select client_a from ids)) -> 'client' ->> 'code') = 'PXL-024', 'member can open Client 360');
+select pg_temp.expect(
+  pg_temp.fails($$select public.weekly_message_facts((select client_a from ids), public.week_start_ist())$$),
+  'member cannot generate a weekly message');
+select pg_temp.expect(
+  pg_temp.fails($$insert into public.client_reports (client_id, month_label, month_date, report_type, file_url)
+                  values ((select client_a from ids), 'November 2026', '2026-11-01', 'GBP insights', 'https://drive.google.com/x')$$),
+  'member cannot upload a report');
+with u as (update public.client_reports set hidden_from_client = false returning 1)
+select pg_temp.expect((select count(*) from u) = 0, 'member cannot unhide a report');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+update public.tracker_entries set status = null
+ where client_id = (select client_a from ids) and task_id = (select offpage_task from ids);
+delete from public.client_reports where report_type = 'Monthly SEO report' and file_url = 'https://drive.google.com/file/d/x';
+
+-- Portal user --------------------------------------------------------
+select pg_temp.act_as(null);
+insert into public.client_portal_users (client_id, email, auth_user_id)
+values ((select client_a from ids), 'owner@client.example.test', '00000000-0000-0000-0000-0000000000c1');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect(public.portal_client_id() = (select client_a from ids), 'portal_client_id resolves the client');
+select pg_temp.expect((select count(*) from public.clients) = 1, 'portal user sees only own client');
+select pg_temp.expect((select count(*) from public.users_profile) = 0, 'portal user sees no team members');
+select pg_temp.expect((select count(*) from public.chat_messages) = 0, 'portal user sees no chat');
+select pg_temp.expect(
+  (select count(*) from public.tracker_entries where status = 'NA') = 0
+  and (select count(*) from public.tracker_entries where client_id <> (select client_a from ids)) = 0,
+  'portal user sees only own visible entries');
+select pg_temp.expect((select count(*) from public.member_tasks) = 0, 'portal user sees no weekly tasks');
+select pg_temp.expect(
+  not exists (select 1 from public.tracker_entries where task_id = (select offpage_task from ids)),
+  'portal user does not see a cell hidden for their client');
+select pg_temp.expect(
+  exists (select 1 from public.tracker_entries where task_id = (select admin_task from ids))
+  and exists (select 1 from public.tasks_master where id = (select admin_task from ids)),
+  'portal user sees a Done cell made client-visible for their client, with its task title');
+select pg_temp.expect(
+  not exists (select 1 from public.tasks_master where id = (select offpage_task from ids)),
+  'portal user does not see the task title of a hidden cell');
+
+select pg_temp.expect(pg_temp.fails('select count(*) from public.portal_auth_attempts'), 'portal user cannot read sign-in attempts');
+select pg_temp.expect(pg_temp.fails($q$select public.portal_snapshot(public.portal_client_id(), current_date)$q$), 'portal user cannot call the service-only portal snapshot');
+select pg_temp.expect(pg_temp.fails($q$select public.auth_user_id_by_email('owner@client.example.test')$q$), 'portal user cannot look up auth users by email');
+
+-- Portal email sync (Manage edits clients.portal_email) --------------
+select pg_temp.act_as(null);
+update public.clients set portal_email = 'New.Owner@Client.example.test' where id = (select client_a from ids);
+select pg_temp.expect(
+  exists (select 1 from public.client_portal_users where client_id = (select client_a from ids) and email = 'new.owner@client.example.test')
+  and not exists (select 1 from public.client_portal_users where client_id = (select client_a from ids) and email = 'owner@client.example.test'),
+  'changing the portal email replaces who can sign in');
+update public.clients set portal_email = null where id = (select client_a from ids);
+select pg_temp.expect(not exists (select 1 from public.client_portal_users where client_id = (select client_a from ids)), 'clearing the portal email removes portal access');
+select pg_temp.expect(
+  (public.portal_snapshot((select client_a from ids), public.today_ist()) -> 'entries') @? '$[*] ? (@.status == "NA")' = false,
+  'portal snapshot never includes NA cells');
+
+-- Today, Rules & blockers, Ops (spec 3.1, 3.8, 8) --------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+select pg_temp.expect(pg_temp.fails('select public.today_overview()'), 'member cannot open Today');
+select pg_temp.expect(pg_temp.fails('select public.job_due_counts(current_date)'), 'member cannot call a job helper');
+select pg_temp.expect(pg_temp.fails('select public.job_weekend_carry(current_date - 7, current_date)'), 'member cannot run the week-end carry');
+insert into public.blockers (blocked_by, owner_id, created_by) values ('Login for Search Console missing', public.my_profile_id(), public.my_profile_id());
+select pg_temp.expect((select count(*) from public.blockers where blocked_by = 'Login for Search Console missing') = 1, 'member can add a blocker');
+select pg_temp.expect(
+  pg_temp.fails($q$insert into public.blockers (blocked_by, created_by) values ('x as someone else', '00000000-0000-0000-0000-000000000001')$q$),
+  'member cannot add a blocker in someone else''s name');
+with u as (update public.blockers set status = 'Handover' returning 1)
+select pg_temp.expect((select count(*) from u) = 0, 'member cannot change a blocker');
+with d as (delete from public.blockers returning 1)
+select pg_temp.expect((select count(*) from d) = 0, 'member cannot delete a blocker');
+select pg_temp.expect(
+  pg_temp.fails($q$insert into public.playbook_entries (kind, title, body) values ('rule', 'x', 'y')$q$),
+  'member cannot add a rule');
+with u as (update public.playbook_entries set body = 'changed' returning 1)
+select pg_temp.expect((select count(*) from u) = 0, 'member cannot edit rules or the playbook');
+select pg_temp.expect((select count(*) from public.playbook_entries where kind = 'rule') = 6, 'member reads the 6 rules');
+select pg_temp.expect(pg_temp.fails($q$insert into public.job_runs (job_key) values ('nightly_sync')$q$), 'member cannot write job runs');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+select pg_temp.expect(jsonb_typeof(public.today_overview() -> 'approvals') = 'array', 'Admin opens Today');
+with u as (update public.blockers set status = 'Handover' where blocked_by = 'Login for Search Console missing' returning 1)
+select pg_temp.expect((select count(*) from u) = 1, 'Admin can change a blocker');
+select pg_temp.expect(pg_temp.fails('select public.job_due_counts(current_date)'), 'Admin cannot call a job helper from the browser either');
+select pg_temp.act_as('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.expect(
+  (select count(*) from public.blockers) = 0 and (select count(*) from public.playbook_entries) = 0 and (select count(*) from public.job_runs) = 0,
+  'portal user sees no blockers, rules or job runs');
+
+rollback;

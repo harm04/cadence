@@ -1,0 +1,78 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { updateSession, withSessionCookies } from '@/lib/supabase/middleware';
+import { isAdminOnlyPath } from '@/lib/nav';
+import { sessionExpired } from '@/lib/portal/limits';
+
+/**
+ * Route protection (spec section 6):
+ *  - staff routes (the (app) group) need an active users_profile row
+ *  - /p needs a signed-in client portal user
+ *  - /today and /manage answer 403 for anyone who is not an Admin
+ * Pages and Server Actions check again on the server; this is the first gate.
+ */
+
+const PUBLIC_PATHS = ['/sign-in', '/p/sign-in', '/forbidden'];
+
+function isPublic(pathname: string): boolean {
+  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true;
+  // The design check page holds no data. It is open in development only.
+  if (pathname === '/dev/ui' && process.env.NODE_ENV !== 'production') return true;
+  return false;
+}
+
+function isPortalPath(pathname: string): boolean {
+  return pathname === '/p' || pathname.startsWith('/p/');
+}
+
+export async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const { response, user, supabase } = await updateSession(request);
+
+  const redirectTo = (path: string) => withSessionCookies(response, NextResponse.redirect(new URL(path, request.url)));
+
+  if (isPublic(pathname)) {
+    if (pathname === '/sign-in' && user && supabase) {
+      const { data: staff } = await supabase.from('team_public').select('is_active').eq('id', user.id).maybeSingle();
+      if (staff?.is_active) return redirectTo('/');
+    }
+    return response;
+  }
+
+  if (isPortalPath(pathname)) {
+    if (!user || !supabase) return redirectTo('/p/sign-in');
+    const { data: clientId } = await supabase.rpc('portal_client_id');
+    if (!clientId) return redirectTo('/p/sign-in');
+    // Portal sessions last 30 days on a device (spec 6), then sign in again.
+    if (sessionExpired(user.last_sign_in_at, new Date())) {
+      const out = NextResponse.redirect(new URL('/p/sign-in?expired=1', request.url));
+      for (const c of request.cookies.getAll()) if (c.name.startsWith('sb-')) out.cookies.delete(c.name);
+      return out;
+    }
+    return response;
+  }
+
+  // Everything else is a staff page.
+  if (!user || !supabase) {
+    const next = encodeURIComponent(`${pathname}${search}`);
+    return redirectTo(`/sign-in?next=${next}`);
+  }
+
+  const { data: staff } = await supabase.from('team_public').select('role, is_active').eq('id', user.id).maybeSingle();
+  if (!staff || !staff.is_active) {
+    const { data: clientId } = await supabase.rpc('portal_client_id');
+    return redirectTo(clientId ? '/p' : '/sign-in?error=no-access');
+  }
+
+  if (isAdminOnlyPath(pathname) && staff.role !== 'admin') {
+    return withSessionCookies(response, NextResponse.rewrite(new URL('/forbidden', request.url), { status: 403 }));
+  }
+
+  return response;
+}
+
+export const config = {
+  matcher: [
+    // Skip Next internals, static files and API routes (they authenticate themselves).
+    '/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)',
+  ],
+};

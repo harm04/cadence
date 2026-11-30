@@ -1,0 +1,5888 @@
+{
+  "_meta": {
+    "source": "Cadence demo seed (anonymized). Task and phase template is unchanged (309 tasks, 13 phases).",
+    "generated": "2026-11-29",
+    "counts": {
+      "clients": 29,
+      "tasks": 309,
+      "phases": 13,
+      "users": 8,
+      "weekly_table_tabs": 7
+    },
+    "sanitization": "Demo data only. Client and team names are generic placeholders. No email addresses, passwords, API keys, Slack IDs or tokens are included. portal_email, work_email, login_password, slack_user_id, sheet_url and drive_url are null and must be entered by the Admin inside the app.",
+    "timezone": "Asia/Kolkata",
+    "due_date_rule": "start_date = onboarding_date + offset_days; due_date = onboarding_date + offset_end_days"
+  },
+  "enums": {
+    "client_type": [
+      "Restaurant",
+      "Clinics",
+      "E-commerce",
+      "Salon / Spa",
+      "Real Estate",
+      "Other"
+    ],
+    "tracker_status": [
+      "Due",
+      "Done",
+      "NA",
+      null
+    ],
+    "lead_approval": [
+      "Pending",
+      "Approved",
+      "Redo",
+      null
+    ],
+    "admin_approval": [
+      "Approved",
+      "Redo",
+      null
+    ],
+    "report_status": [
+      "Preparing",
+      "Ready",
+      "Sent"
+    ],
+    "report_type": [
+      "Monthly SEO report",
+      "Monthly SEO + GBP",
+      "GBP insights",
+      "Website audit"
+    ],
+    "weekly_link_task": [
+      "Image Submission",
+      "Business Listing",
+      "Blog Posting",
+      "Forum",
+      "Social Bookmarking",
+      "Article Submission",
+      "Classifieds",
+      "Guest Posting",
+      "Profile Creation",
+      "Video Submission",
+      "PDF Submission"
+    ]
+  },
+  "users_profile": [
+    {
+      "name": "Admin User",
+      "short_name": "Admin",
+      "role": "admin",
+      "function": "PM",
+      "is_lead": false,
+      "can_edit_weekly_links": true,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 1
+    },
+    {
+      "name": "Team Member 1",
+      "short_name": "Member 1",
+      "role": "member",
+      "function": "GBP",
+      "is_lead": true,
+      "can_edit_weekly_links": true,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 2
+    },
+    {
+      "name": "Team Member 2",
+      "short_name": "Member 2",
+      "role": "member",
+      "function": "Website",
+      "is_lead": true,
+      "can_edit_weekly_links": false,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 3
+    },
+    {
+      "name": "Team Member 3",
+      "short_name": "Member 3",
+      "role": "member",
+      "function": "Website",
+      "is_lead": false,
+      "can_edit_weekly_links": false,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 4
+    },
+    {
+      "name": "Team Member 4",
+      "short_name": "Member 4",
+      "role": "member",
+      "function": "Off-page",
+      "is_lead": false,
+      "can_edit_weekly_links": false,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 5
+    },
+    {
+      "name": "Team Member 5",
+      "short_name": "Member 5",
+      "role": "member",
+      "function": "Off-page",
+      "is_lead": false,
+      "can_edit_weekly_links": false,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 6
+    },
+    {
+      "name": "Team Member 6",
+      "short_name": "Member 6",
+      "role": "member",
+      "function": "Review reply",
+      "is_lead": false,
+      "can_edit_weekly_links": false,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 7
+    },
+    {
+      "name": "Team Member 7",
+      "short_name": "Member 7",
+      "role": "member",
+      "function": "Fact Check",
+      "is_lead": false,
+      "can_edit_weekly_links": false,
+      "work_email": null,
+      "login_password": null,
+      "slack_user_id": null,
+      "sort_order": 8
+    }
+  ],
+  "clients": [
+    {
+      "client_code": "PXL-029",
+      "name": "Demo Client 29",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-11-16",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 1
+    },
+    {
+      "client_code": "PXL-028",
+      "name": "Demo Client 28",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-11-13",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 2
+    },
+    {
+      "client_code": "PXL-027",
+      "name": "Demo Client 27",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-11-08",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 3
+    },
+    {
+      "client_code": "PXL-026",
+      "name": "Demo Client 26",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-11-05",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 4
+    },
+    {
+      "client_code": "PXL-025",
+      "name": "Demo Client 25",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-10-21",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 5
+    },
+    {
+      "client_code": "PXL-024",
+      "name": "Demo Client 24",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-10-21",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 6
+    },
+    {
+      "client_code": "PXL-023",
+      "name": "Demo Client 23",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-10-08",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 7
+    },
+    {
+      "client_code": "PXL-022",
+      "name": "Demo Client 22",
+      "client_type": "E-commerce",
+      "source_type_v101": "E-commerce",
+      "status_new_old": "New",
+      "onboarding_date": "2026-10-02",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 8
+    },
+    {
+      "client_code": "PXL-021",
+      "name": "Demo Client 21",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-09-24",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 9
+    },
+    {
+      "client_code": "PXL-020",
+      "name": "Demo Client 20",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "New",
+      "onboarding_date": "2026-09-11",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 10
+    },
+    {
+      "client_code": "PXL-019",
+      "name": "Demo Client 19",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 11
+    },
+    {
+      "client_code": "PXL-018",
+      "name": "Demo Client 18",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 12
+    },
+    {
+      "client_code": "PXL-017",
+      "name": "Demo Client 17",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 13
+    },
+    {
+      "client_code": "PXL-016",
+      "name": "Demo Client 16",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 14
+    },
+    {
+      "client_code": "PXL-015",
+      "name": "Demo Client 15",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 15
+    },
+    {
+      "client_code": "PXL-014",
+      "name": "Demo Client 14",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 16
+    },
+    {
+      "client_code": "PXL-013",
+      "name": "Demo Client 13",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 17
+    },
+    {
+      "client_code": "PXL-012",
+      "name": "Demo Client 12",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 18
+    },
+    {
+      "client_code": "PXL-011",
+      "name": "Demo Client 11",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 19
+    },
+    {
+      "client_code": "PXL-010",
+      "name": "Demo Client 10",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 20
+    },
+    {
+      "client_code": "PXL-009",
+      "name": "Demo Client 09",
+      "client_type": "E-commerce",
+      "source_type_v101": "E-commerce",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 21
+    },
+    {
+      "client_code": "PXL-008",
+      "name": "Demo Client 08",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 22
+    },
+    {
+      "client_code": "PXL-007",
+      "name": "Demo Client 07",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 23
+    },
+    {
+      "client_code": "PXL-006",
+      "name": "Demo Client 06",
+      "client_type": "Other",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 24
+    },
+    {
+      "client_code": "PXL-005",
+      "name": "Demo Client 05",
+      "client_type": "Restaurant",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 25
+    },
+    {
+      "client_code": "PXL-004",
+      "name": "Demo Client 04",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 26
+    },
+    {
+      "client_code": "PXL-003",
+      "name": "Demo Client 03",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 27
+    },
+    {
+      "client_code": "PXL-002",
+      "name": "Demo Client 02",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 28
+    },
+    {
+      "client_code": "PXL-001",
+      "name": "Demo Client 01",
+      "client_type": "Clinics",
+      "source_type_v101": "Restaurant / Clinic",
+      "status_new_old": "Old",
+      "onboarding_date": "2026-11-15",
+      "portal_email": null,
+      "sheet_url": null,
+      "drive_url": null,
+      "sort_order": 29
+    }
+  ],
+  "client_assignments": [
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-029"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-028"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-027"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-026"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-025"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-024"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-023"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-022"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-021"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-020"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-019"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-018"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-017"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-016"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-015"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-014"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-013"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-012"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-011"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-010"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-009"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-008"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-007"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-006"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-005"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-004"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-003"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-002"
+    },
+    {
+      "short_name": "Member 1",
+      "client_code": "PXL-001"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-029"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-028"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-027"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-026"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-025"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-024"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-023"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-022"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-021"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-020"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-019"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-018"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-017"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-016"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-015"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-014"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-013"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-012"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-011"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-010"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-009"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-008"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-007"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-006"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-005"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-004"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-003"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-002"
+    },
+    {
+      "short_name": "Member 2",
+      "client_code": "PXL-001"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-029"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-028"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-027"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-026"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-025"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-024"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-023"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-022"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-021"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-020"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-019"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-018"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-017"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-016"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-015"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-014"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-013"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-012"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-011"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-010"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-009"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-008"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-007"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-006"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-005"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-004"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-003"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-002"
+    },
+    {
+      "short_name": "Member 3",
+      "client_code": "PXL-001"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-029"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-028"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-022"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-021"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-020"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-019"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-018"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-017"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-016"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-015"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-014"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-013"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-011"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-010"
+    },
+    {
+      "short_name": "Member 4",
+      "client_code": "PXL-005"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-027"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-026"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-025"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-024"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-023"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-012"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-009"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-008"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-007"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-006"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-004"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-003"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-002"
+    },
+    {
+      "short_name": "Member 5",
+      "client_code": "PXL-001"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-029"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-028"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-027"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-026"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-025"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-024"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-023"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-022"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-021"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-020"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-019"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-018"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-017"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-016"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-015"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-014"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-013"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-012"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-011"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-010"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-009"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-008"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-007"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-006"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-005"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-004"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-003"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-002"
+    },
+    {
+      "short_name": "Member 6",
+      "client_code": "PXL-001"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-029"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-028"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-027"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-026"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-025"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-024"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-023"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-022"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-021"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-020"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-019"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-018"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-017"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-016"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-015"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-014"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-013"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-012"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-011"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-010"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-009"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-008"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-007"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-006"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-005"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-004"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-003"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-002"
+    },
+    {
+      "short_name": "Member 7",
+      "client_code": "PXL-001"
+    }
+  ],
+  "phases": [
+    {
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "phase_label": "P1 · Onboarding & Foundation",
+      "task_count": 24
+    },
+    {
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "phase_label": "P2 · Launch & optimization",
+      "task_count": 33
+    },
+    {
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "phase_label": "P2 · M2 Launch & optimization",
+      "task_count": 22
+    },
+    {
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "phase_label": "P3 · M3 Local relevance",
+      "task_count": 22
+    },
+    {
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "phase_label": "P4 · M4 Catering & lunch",
+      "task_count": 23
+    },
+    {
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "phase_label": "P4 · M5 Celebrations & events",
+      "task_count": 22
+    },
+    {
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "phase_label": "P5 · M6 Consolidate & scale",
+      "task_count": 27
+    },
+    {
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "phase_label": "P6 · M7 Growth",
+      "task_count": 23
+    },
+    {
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "phase_label": "P6 · M8 Growth",
+      "task_count": 22
+    },
+    {
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "phase_label": "P6 · M9 Growth",
+      "task_count": 22
+    },
+    {
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "phase_label": "P7 · M10 Scale & renew",
+      "task_count": 23
+    },
+    {
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "phase_label": "P7 · M11 Scale & renew",
+      "task_count": 22
+    },
+    {
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "phase_label": "P7 · M12 Scale & renew",
+      "task_count": 24
+    }
+  ],
+  "tasks_master": [
+    {
+      "task_code": "TASK-001",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Send Welcome Message",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 1",
+      "offset_end_days": 0,
+      "client_visible": false,
+      "sort_order": 1,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-002",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Send Tally Form",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 1",
+      "offset_end_days": 0,
+      "client_visible": false,
+      "sort_order": 2,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-003",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Create Drive Folder in Pixelizt Projects Folder",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 1",
+      "offset_end_days": 0,
+      "client_visible": false,
+      "sort_order": 3,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-004",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Update Client Master Sheet, Meta Ads and Website Sheet",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 1",
+      "offset_end_days": 0,
+      "client_visible": true,
+      "sort_order": 4,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-005",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Insert Client Field in PM Tracker",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 1",
+      "offset_end_days": 0,
+      "client_visible": false,
+      "sort_order": 5,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-006",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Complete Tally Form",
+      "owner_label": "Admin",
+      "owner_function": "Client",
+      "when_rule": "By Day 3",
+      "offset_end_days": 2,
+      "client_visible": false,
+      "sort_order": 6,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-007",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Fact Check List",
+      "owner_label": "Member 7",
+      "owner_function": "Fact Check",
+      "when_rule": "By Day 4",
+      "offset_end_days": 3,
+      "client_visible": false,
+      "sort_order": 7,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-008",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Verify Fact Check List",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 4",
+      "offset_end_days": 3,
+      "client_visible": false,
+      "sort_order": 8,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-009",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Access Sharing Meeting",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 5",
+      "offset_end_days": 4,
+      "client_visible": false,
+      "sort_order": 9,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-010",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Create Data Sheet",
+      "owner_label": "Member 7",
+      "owner_function": "Fact Check",
+      "when_rule": "By Day 5",
+      "offset_end_days": 4,
+      "client_visible": false,
+      "sort_order": 10,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-011",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Add Correct Info to Data Sheet",
+      "owner_label": "Member 7",
+      "owner_function": "Fact Check",
+      "when_rule": "By Day 5",
+      "offset_end_days": 4,
+      "client_visible": false,
+      "sort_order": 11,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-012",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Approve Data Sheet",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "By Day 5",
+      "offset_end_days": 4,
+      "client_visible": false,
+      "sort_order": 12,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-013",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 6",
+      "offset_end_days": 5,
+      "client_visible": false,
+      "sort_order": 13,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-014",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Record Baseline and Current Revenue",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "By Day 6",
+      "offset_end_days": 5,
+      "client_visible": false,
+      "sort_order": 14,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-015",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Preparing Keyword Projections",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "By Day 7",
+      "offset_end_days": 6,
+      "client_visible": false,
+      "sort_order": 15,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-016",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Get Approval on Projections and Keywords",
+      "owner_label": "Member 1",
+      "owner_function": "PM",
+      "when_rule": "By Day 7",
+      "offset_end_days": 6,
+      "client_visible": false,
+      "sort_order": 16,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-017",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 7",
+      "offset_end_days": 6,
+      "client_visible": false,
+      "sort_order": 17,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-018",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Wireframe Creation and Selecting Themes",
+      "owner_label": "Member 3",
+      "owner_function": "Website",
+      "when_rule": "By Day 7",
+      "offset_end_days": 6,
+      "client_visible": true,
+      "sort_order": 18,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-019",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Fill Data Sheet with Projections, Keywords",
+      "owner_label": "Member 1",
+      "owner_function": "Website SEO",
+      "when_rule": "By Day 8",
+      "offset_end_days": 7,
+      "client_visible": false,
+      "sort_order": 19,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-020",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Wireframe and Keyword Projection Meeting",
+      "owner_label": "Member 2, Member 1, Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 8",
+      "offset_end_days": 7,
+      "client_visible": true,
+      "sort_order": 20,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-021",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Sending Themes on WhatsApp",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "By Day 8",
+      "offset_end_days": 7,
+      "client_visible": false,
+      "sort_order": 21,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-022",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Theme Approval",
+      "owner_label": "Admin",
+      "owner_function": "Client",
+      "when_rule": "By Day 9",
+      "offset_end_days": 8,
+      "client_visible": false,
+      "sort_order": 22,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-023",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "Theme Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 9",
+      "offset_end_days": 8,
+      "client_visible": false,
+      "sort_order": 23,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-024",
+      "phase_seq": 1,
+      "phase_code": "P1",
+      "phase_name": "Onboarding & Foundation",
+      "title": "MILESTONE: Foundation Complete",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 9",
+      "offset_end_days": 8,
+      "client_visible": false,
+      "sort_order": 24,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-025",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Preparing SEO Optimized Website Content and Structure",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "By Day 10",
+      "offset_end_days": 9,
+      "client_visible": true,
+      "sort_order": 25,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-026",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "GMB Clean Up and Research (Competitor Research, Profile Completeness)",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "By Day 11",
+      "offset_end_days": 10,
+      "client_visible": true,
+      "sort_order": 26,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-027",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Website Draft Creation",
+      "owner_label": "Member 3",
+      "owner_function": "Website",
+      "when_rule": "By Day 12",
+      "offset_end_days": 11,
+      "client_visible": true,
+      "sort_order": 27,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-028",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Fixing Website Changes",
+      "owner_label": "Member 3",
+      "owner_function": "Website",
+      "when_rule": "By Day 14",
+      "offset_end_days": 13,
+      "client_visible": true,
+      "sort_order": 28,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-029",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Set up Search Console and Analytics",
+      "owner_label": "Member 1",
+      "owner_function": "Website SEO",
+      "when_rule": "By Day 6",
+      "offset_end_days": 5,
+      "client_visible": true,
+      "sort_order": 29,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-030",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Prepare Final Strategic Page List",
+      "owner_label": "Member 2",
+      "owner_function": "Website SEO",
+      "when_rule": "By Day 15",
+      "offset_end_days": 14,
+      "client_visible": true,
+      "sort_order": 30,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-031",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Build Strategic Pages",
+      "owner_label": "Member 3",
+      "owner_function": "Website",
+      "when_rule": "By Day 15",
+      "offset_end_days": 14,
+      "client_visible": true,
+      "sort_order": 31,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-032",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Approve Strategic Pages",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "By Day 15",
+      "offset_end_days": 14,
+      "client_visible": false,
+      "sort_order": 32,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-033",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "SEO Optimized Website Live",
+      "owner_label": "Member 3",
+      "owner_function": "Website",
+      "when_rule": "By Day 15",
+      "offset_end_days": 14,
+      "client_visible": true,
+      "sort_order": 33,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-034",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Filling Data Sheet with all Information",
+      "owner_label": "Member 7",
+      "owner_function": "Fact Check",
+      "when_rule": "By Day 15",
+      "offset_end_days": 14,
+      "client_visible": false,
+      "sort_order": 34,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-035",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "MILESTONE: Core Website Live",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "By Day 15",
+      "offset_end_days": 14,
+      "client_visible": false,
+      "sort_order": 35,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-036",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Correct Mismatches and Request Verification where needed",
+      "owner_label": "Member 7",
+      "owner_function": "Off-page",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": false,
+      "sort_order": 36,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-037",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Review Reply",
+      "owner_label": "Member 6",
+      "owner_function": "Review reply",
+      "when_rule": "By Day 14",
+      "offset_end_days": 13,
+      "client_visible": true,
+      "sort_order": 37,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-038",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "By Day 20",
+      "offset_end_days": 19,
+      "client_visible": true,
+      "sort_order": 38,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-039",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "By Day 21",
+      "offset_end_days": 20,
+      "client_visible": false,
+      "sort_order": 39,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-040",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "By Day 21",
+      "offset_end_days": 20,
+      "client_visible": true,
+      "sort_order": 40,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-041",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "GMB Advance Optimization",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "By Day 16",
+      "offset_end_days": 15,
+      "client_visible": true,
+      "sort_order": 41,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-042",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "By Day 16",
+      "offset_end_days": 15,
+      "client_visible": true,
+      "sort_order": 42,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-043",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "By Day 16",
+      "offset_end_days": 15,
+      "client_visible": true,
+      "sort_order": 43,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-044",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "By Day 16",
+      "offset_end_days": 15,
+      "client_visible": true,
+      "sort_order": 44,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-045",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "By Day 16",
+      "offset_end_days": 15,
+      "client_visible": true,
+      "sort_order": 45,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-046",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 46,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-047",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 47,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-048",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 48,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-049",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 49,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-050",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 50,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-051",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 51,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-052",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 52,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-053",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 53,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-054",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": true,
+      "sort_order": 54,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-055",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": false,
+      "sort_order": 55,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-056",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "By Day 30",
+      "offset_end_days": 29,
+      "client_visible": false,
+      "sort_order": 56,
+      "offset_days": 0
+    },
+    {
+      "task_code": "TASK-057",
+      "phase_seq": 2,
+      "phase_code": "P2",
+      "phase_name": "Launch & optimization",
+      "title": "MILESTONE: Month 2 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 30",
+      "offset_end_days": 29,
+      "client_visible": false,
+      "sort_order": 57,
+      "offset_days": 29
+    },
+    {
+      "task_code": "TASK-058",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Prepare Month 1 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 31-35",
+      "offset_end_days": 34,
+      "client_visible": false,
+      "sort_order": 58,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-059",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": false,
+      "sort_order": 59,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-060",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 31-60",
+      "offset_end_days": 59,
+      "client_visible": true,
+      "sort_order": 60,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-061",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 31-60",
+      "offset_end_days": 59,
+      "client_visible": false,
+      "sort_order": 61,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-062",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 31-60",
+      "offset_end_days": 59,
+      "client_visible": true,
+      "sort_order": 62,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-063",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 63,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-064",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 64,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-065",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 65,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-066",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 66,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-067",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 67,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-068",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 68,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-069",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 69,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-070",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 70,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-071",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 71,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-072",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 72,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-073",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 73,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-074",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 74,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-075",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 31-40",
+      "offset_end_days": 39,
+      "client_visible": true,
+      "sort_order": 75,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-076",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 31-60",
+      "offset_end_days": 59,
+      "client_visible": true,
+      "sort_order": 76,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-077",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 31-60",
+      "offset_end_days": 59,
+      "client_visible": false,
+      "sort_order": 77,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-078",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 31-60",
+      "offset_end_days": 59,
+      "client_visible": false,
+      "sort_order": 78,
+      "offset_days": 30
+    },
+    {
+      "task_code": "TASK-079",
+      "phase_seq": 3,
+      "phase_code": "P2",
+      "phase_name": "M2 Launch & optimization",
+      "title": "MILESTONE: Month 3 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 60",
+      "offset_end_days": 59,
+      "client_visible": false,
+      "sort_order": 79,
+      "offset_days": 59
+    },
+    {
+      "task_code": "TASK-080",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Prepare Month 2 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 61-65",
+      "offset_end_days": 64,
+      "client_visible": false,
+      "sort_order": 80,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-081",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": false,
+      "sort_order": 81,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-082",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 61-90",
+      "offset_end_days": 89,
+      "client_visible": true,
+      "sort_order": 82,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-083",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 61-90",
+      "offset_end_days": 89,
+      "client_visible": false,
+      "sort_order": 83,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-084",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 61-90",
+      "offset_end_days": 89,
+      "client_visible": true,
+      "sort_order": 84,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-085",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 85,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-086",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 86,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-087",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 87,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-088",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 88,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-089",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 89,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-090",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 90,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-091",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 91,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-092",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 92,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-093",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 93,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-094",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 94,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-095",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 95,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-096",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 96,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-097",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 61-70",
+      "offset_end_days": 69,
+      "client_visible": true,
+      "sort_order": 97,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-098",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 61-90",
+      "offset_end_days": 89,
+      "client_visible": true,
+      "sort_order": 98,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-099",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 61-90",
+      "offset_end_days": 89,
+      "client_visible": false,
+      "sort_order": 99,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-100",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 61-90",
+      "offset_end_days": 89,
+      "client_visible": false,
+      "sort_order": 100,
+      "offset_days": 60
+    },
+    {
+      "task_code": "TASK-101",
+      "phase_seq": 4,
+      "phase_code": "P3",
+      "phase_name": "M3 Local relevance",
+      "title": "MILESTONE: 3rd Month checkpoint complete",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 90",
+      "offset_end_days": 89,
+      "client_visible": false,
+      "sort_order": 101,
+      "offset_days": 89
+    },
+    {
+      "task_code": "TASK-102",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Prepare Month 3 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 91-95",
+      "offset_end_days": 94,
+      "client_visible": false,
+      "sort_order": 102,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-103",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "3rd Month Comparison Meeting",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 91-95",
+      "offset_end_days": 94,
+      "client_visible": false,
+      "sort_order": 103,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-104",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": false,
+      "sort_order": 104,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-105",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 91-120",
+      "offset_end_days": 119,
+      "client_visible": true,
+      "sort_order": 105,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-106",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 91-120",
+      "offset_end_days": 119,
+      "client_visible": false,
+      "sort_order": 106,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-107",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 91-120",
+      "offset_end_days": 119,
+      "client_visible": true,
+      "sort_order": 107,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-108",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 108,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-109",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 109,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-110",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 110,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-111",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 111,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-112",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 112,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-113",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 113,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-114",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 114,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-115",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 115,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-116",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 116,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-117",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 117,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-118",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 118,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-119",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 119,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-120",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 91-100",
+      "offset_end_days": 99,
+      "client_visible": true,
+      "sort_order": 120,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-121",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 91-120",
+      "offset_end_days": 119,
+      "client_visible": true,
+      "sort_order": 121,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-122",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 91-120",
+      "offset_end_days": 119,
+      "client_visible": false,
+      "sort_order": 122,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-123",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 91-120",
+      "offset_end_days": 119,
+      "client_visible": false,
+      "sort_order": 123,
+      "offset_days": 90
+    },
+    {
+      "task_code": "TASK-124",
+      "phase_seq": 5,
+      "phase_code": "P4",
+      "phase_name": "M4 Catering & lunch",
+      "title": "MILESTONE: Month 5 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 120",
+      "offset_end_days": 119,
+      "client_visible": false,
+      "sort_order": 124,
+      "offset_days": 119
+    },
+    {
+      "task_code": "TASK-125",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Prepare Month 4 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 121-125",
+      "offset_end_days": 124,
+      "client_visible": false,
+      "sort_order": 125,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-126",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": false,
+      "sort_order": 126,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-127",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 121-150",
+      "offset_end_days": 149,
+      "client_visible": true,
+      "sort_order": 127,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-128",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 121-150",
+      "offset_end_days": 149,
+      "client_visible": false,
+      "sort_order": 128,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-129",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 121-150",
+      "offset_end_days": 149,
+      "client_visible": true,
+      "sort_order": 129,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-130",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 130,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-131",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 131,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-132",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 132,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-133",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 133,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-134",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 134,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-135",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 135,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-136",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 136,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-137",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 137,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-138",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 138,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-139",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 139,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-140",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 140,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-141",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 141,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-142",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 121-130",
+      "offset_end_days": 129,
+      "client_visible": true,
+      "sort_order": 142,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-143",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 121-150",
+      "offset_end_days": 149,
+      "client_visible": true,
+      "sort_order": 143,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-144",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 121-150",
+      "offset_end_days": 149,
+      "client_visible": false,
+      "sort_order": 144,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-145",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 121-150",
+      "offset_end_days": 149,
+      "client_visible": false,
+      "sort_order": 145,
+      "offset_days": 120
+    },
+    {
+      "task_code": "TASK-146",
+      "phase_seq": 6,
+      "phase_code": "P4",
+      "phase_name": "M5 Celebrations & events",
+      "title": "MILESTONE: Month 6 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 150",
+      "offset_end_days": 149,
+      "client_visible": false,
+      "sort_order": 146,
+      "offset_days": 149
+    },
+    {
+      "task_code": "TASK-147",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Prepare Month 5 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 151-155",
+      "offset_end_days": 154,
+      "client_visible": false,
+      "sort_order": 147,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-148",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": false,
+      "sort_order": 148,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-149",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": true,
+      "sort_order": 149,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-150",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": false,
+      "sort_order": 150,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-151",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": true,
+      "sort_order": 151,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-152",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 152,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-153",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 153,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-154",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 154,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-155",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 155,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-156",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 156,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-157",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 157,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-158",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 158,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-159",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 159,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-160",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 160,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-161",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 161,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-162",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 162,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-163",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 163,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-164",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 151-160",
+      "offset_end_days": 159,
+      "client_visible": true,
+      "sort_order": 164,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-165",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Keyword Review: Sort Every Keyword",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": true,
+      "sort_order": 165,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-166",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Act on each Keyword Group",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": false,
+      "sort_order": 166,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-167",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Page Optimization on Best-Potential Pages",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": false,
+      "sort_order": 167,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-168",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "GBP Performance Review",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": true,
+      "sort_order": 168,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-169",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Double Down on GBP Themes that Drive Engagement",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": true,
+      "sort_order": 169,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-170",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": true,
+      "sort_order": 170,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-171",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": false,
+      "sort_order": 171,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-172",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 151-180",
+      "offset_end_days": 179,
+      "client_visible": false,
+      "sort_order": 172,
+      "offset_days": 150
+    },
+    {
+      "task_code": "TASK-173",
+      "phase_seq": 7,
+      "phase_code": "P5",
+      "phase_name": "M6 Consolidate & scale",
+      "title": "MILESTONE: 6th Month checkpoint complete",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 180",
+      "offset_end_days": 179,
+      "client_visible": false,
+      "sort_order": 173,
+      "offset_days": 179
+    },
+    {
+      "task_code": "TASK-174",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Prepare Month 6 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 181-185",
+      "offset_end_days": 184,
+      "client_visible": false,
+      "sort_order": 174,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-175",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "6th Month Comparison Meeting",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 181-185",
+      "offset_end_days": 184,
+      "client_visible": false,
+      "sort_order": 175,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-176",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": false,
+      "sort_order": 176,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-177",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 181-210",
+      "offset_end_days": 209,
+      "client_visible": true,
+      "sort_order": 177,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-178",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 181-210",
+      "offset_end_days": 209,
+      "client_visible": false,
+      "sort_order": 178,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-179",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 181-210",
+      "offset_end_days": 209,
+      "client_visible": true,
+      "sort_order": 179,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-180",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 180,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-181",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 181,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-182",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 182,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-183",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 183,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-184",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 184,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-185",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 185,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-186",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 186,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-187",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 187,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-188",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 188,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-189",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 189,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-190",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 190,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-191",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 191,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-192",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 181-190",
+      "offset_end_days": 189,
+      "client_visible": true,
+      "sort_order": 192,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-193",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 181-210",
+      "offset_end_days": 209,
+      "client_visible": true,
+      "sort_order": 193,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-194",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 181-210",
+      "offset_end_days": 209,
+      "client_visible": false,
+      "sort_order": 194,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-195",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 181-210",
+      "offset_end_days": 209,
+      "client_visible": false,
+      "sort_order": 195,
+      "offset_days": 180
+    },
+    {
+      "task_code": "TASK-196",
+      "phase_seq": 8,
+      "phase_code": "P6",
+      "phase_name": "M7 Growth",
+      "title": "MILESTONE: Month 8 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 210",
+      "offset_end_days": 209,
+      "client_visible": false,
+      "sort_order": 196,
+      "offset_days": 209
+    },
+    {
+      "task_code": "TASK-197",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Prepare Month 7 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 211-215",
+      "offset_end_days": 214,
+      "client_visible": false,
+      "sort_order": 197,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-198",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": false,
+      "sort_order": 198,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-199",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 211-240",
+      "offset_end_days": 239,
+      "client_visible": true,
+      "sort_order": 199,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-200",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 211-240",
+      "offset_end_days": 239,
+      "client_visible": false,
+      "sort_order": 200,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-201",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 211-240",
+      "offset_end_days": 239,
+      "client_visible": true,
+      "sort_order": 201,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-202",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 202,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-203",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 203,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-204",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 204,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-205",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 205,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-206",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 206,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-207",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 207,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-208",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 208,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-209",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 209,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-210",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 210,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-211",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 211,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-212",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 212,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-213",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 213,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-214",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 211-220",
+      "offset_end_days": 219,
+      "client_visible": true,
+      "sort_order": 214,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-215",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 211-240",
+      "offset_end_days": 239,
+      "client_visible": true,
+      "sort_order": 215,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-216",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 211-240",
+      "offset_end_days": 239,
+      "client_visible": false,
+      "sort_order": 216,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-217",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 211-240",
+      "offset_end_days": 239,
+      "client_visible": false,
+      "sort_order": 217,
+      "offset_days": 210
+    },
+    {
+      "task_code": "TASK-218",
+      "phase_seq": 9,
+      "phase_code": "P6",
+      "phase_name": "M8 Growth",
+      "title": "MILESTONE: Month 9 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 240",
+      "offset_end_days": 239,
+      "client_visible": false,
+      "sort_order": 218,
+      "offset_days": 239
+    },
+    {
+      "task_code": "TASK-219",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Prepare Month 8 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 241-245",
+      "offset_end_days": 244,
+      "client_visible": false,
+      "sort_order": 219,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-220",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": false,
+      "sort_order": 220,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-221",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 241-270",
+      "offset_end_days": 269,
+      "client_visible": true,
+      "sort_order": 221,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-222",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 241-270",
+      "offset_end_days": 269,
+      "client_visible": false,
+      "sort_order": 222,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-223",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 241-270",
+      "offset_end_days": 269,
+      "client_visible": true,
+      "sort_order": 223,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-224",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 224,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-225",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 225,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-226",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 226,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-227",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 227,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-228",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 228,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-229",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 229,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-230",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 230,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-231",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 231,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-232",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 232,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-233",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 233,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-234",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 234,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-235",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 235,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-236",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 241-250",
+      "offset_end_days": 249,
+      "client_visible": true,
+      "sort_order": 236,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-237",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 241-270",
+      "offset_end_days": 269,
+      "client_visible": true,
+      "sort_order": 237,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-238",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 241-270",
+      "offset_end_days": 269,
+      "client_visible": false,
+      "sort_order": 238,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-239",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 241-270",
+      "offset_end_days": 269,
+      "client_visible": false,
+      "sort_order": 239,
+      "offset_days": 240
+    },
+    {
+      "task_code": "TASK-240",
+      "phase_seq": 10,
+      "phase_code": "P6",
+      "phase_name": "M9 Growth",
+      "title": "MILESTONE: 9th Month checkpoint complete",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 270",
+      "offset_end_days": 269,
+      "client_visible": false,
+      "sort_order": 240,
+      "offset_days": 269
+    },
+    {
+      "task_code": "TASK-241",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Prepare Month 9 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 271-275",
+      "offset_end_days": 274,
+      "client_visible": false,
+      "sort_order": 241,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-242",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "9th Month Comparison Meeting",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 271-275",
+      "offset_end_days": 274,
+      "client_visible": false,
+      "sort_order": 242,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-243",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": false,
+      "sort_order": 243,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-244",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 271-300",
+      "offset_end_days": 299,
+      "client_visible": true,
+      "sort_order": 244,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-245",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 271-300",
+      "offset_end_days": 299,
+      "client_visible": false,
+      "sort_order": 245,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-246",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 271-300",
+      "offset_end_days": 299,
+      "client_visible": true,
+      "sort_order": 246,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-247",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 247,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-248",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 248,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-249",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 249,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-250",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 250,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-251",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 251,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-252",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 252,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-253",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 253,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-254",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 254,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-255",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 255,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-256",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 256,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-257",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 257,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-258",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 258,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-259",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 271-280",
+      "offset_end_days": 279,
+      "client_visible": true,
+      "sort_order": 259,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-260",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 271-300",
+      "offset_end_days": 299,
+      "client_visible": true,
+      "sort_order": 260,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-261",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 271-300",
+      "offset_end_days": 299,
+      "client_visible": false,
+      "sort_order": 261,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-262",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 271-300",
+      "offset_end_days": 299,
+      "client_visible": false,
+      "sort_order": 262,
+      "offset_days": 270
+    },
+    {
+      "task_code": "TASK-263",
+      "phase_seq": 11,
+      "phase_code": "P7",
+      "phase_name": "M10 Scale & renew",
+      "title": "MILESTONE: Month 11 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 300",
+      "offset_end_days": 299,
+      "client_visible": false,
+      "sort_order": 263,
+      "offset_days": 299
+    },
+    {
+      "task_code": "TASK-264",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Prepare Month 10 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 301-305",
+      "offset_end_days": 304,
+      "client_visible": false,
+      "sort_order": 264,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-265",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": false,
+      "sort_order": 265,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-266",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 301-330",
+      "offset_end_days": 329,
+      "client_visible": true,
+      "sort_order": 266,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-267",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 301-330",
+      "offset_end_days": 329,
+      "client_visible": false,
+      "sort_order": 267,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-268",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 301-330",
+      "offset_end_days": 329,
+      "client_visible": true,
+      "sort_order": 268,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-269",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 269,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-270",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 270,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-271",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 271,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-272",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 272,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-273",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 273,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-274",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 274,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-275",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 275,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-276",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 276,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-277",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 277,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-278",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 278,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-279",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 279,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-280",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 280,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-281",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 301-310",
+      "offset_end_days": 309,
+      "client_visible": true,
+      "sort_order": 281,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-282",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 301-330",
+      "offset_end_days": 329,
+      "client_visible": true,
+      "sort_order": 282,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-283",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 301-330",
+      "offset_end_days": 329,
+      "client_visible": false,
+      "sort_order": 283,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-284",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 301-330",
+      "offset_end_days": 329,
+      "client_visible": false,
+      "sort_order": 284,
+      "offset_days": 300
+    },
+    {
+      "task_code": "TASK-285",
+      "phase_seq": 12,
+      "phase_code": "P7",
+      "phase_name": "M11 Scale & renew",
+      "title": "MILESTONE: Month 12 starts",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 330",
+      "offset_end_days": 329,
+      "client_visible": false,
+      "sort_order": 285,
+      "offset_days": 329
+    },
+    {
+      "task_code": "TASK-286",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Prepare Month 11 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 331-335",
+      "offset_end_days": 334,
+      "client_visible": false,
+      "sort_order": 286,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-287",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Photos and Videos Follow-Up",
+      "owner_label": "Admin",
+      "owner_function": "PM",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": false,
+      "sort_order": 287,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-288",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Create 16 GMB Post based on Website Branding",
+      "owner_label": "Member 2",
+      "owner_function": "Website",
+      "when_rule": "Days 331-360",
+      "offset_end_days": 359,
+      "client_visible": true,
+      "sort_order": 288,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-289",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Approve Posts",
+      "owner_label": "Member 1",
+      "owner_function": "GBP",
+      "when_rule": "Days 331-360",
+      "offset_end_days": 359,
+      "client_visible": false,
+      "sort_order": 289,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-290",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Schedule 16 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 331-360",
+      "offset_end_days": 359,
+      "client_visible": true,
+      "sort_order": 290,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-291",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Update 5 Menu / Service on GMB",
+      "owner_label": "Member 7",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 291,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-292",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Publish 2 Blogs",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 292,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-293",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "GBP: Upload Media",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 293,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-294",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Website: Upload 2 Post",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 294,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-295",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Reply to all Reviews",
+      "owner_label": "Member 6",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 295,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-296",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Image Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 296,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-297",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Article Submission",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 297,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-298",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Business Listing",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 298,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-299",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Forum",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 299,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-300",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Guest Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 300,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-301",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Blog Posting",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 301,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-302",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Profile Creation",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 302,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-303",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Social Bookmarking",
+      "owner_label": "Member 4 / Member 5",
+      "owner_function": "",
+      "when_rule": "Days 331-340",
+      "offset_end_days": 339,
+      "client_visible": true,
+      "sort_order": 303,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-304",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Check Technical SEO",
+      "owner_label": "Member 2",
+      "owner_function": "",
+      "when_rule": "Days 331-360",
+      "offset_end_days": 359,
+      "client_visible": true,
+      "sort_order": 304,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-305",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Update Keyword Tracking",
+      "owner_label": "Member 1",
+      "owner_function": "",
+      "when_rule": "Days 331-360",
+      "offset_end_days": 359,
+      "client_visible": false,
+      "sort_order": 305,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-306",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Collect Required Screenshots for Monthly Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 331-360",
+      "offset_end_days": 359,
+      "client_visible": false,
+      "sort_order": 306,
+      "offset_days": 330
+    },
+    {
+      "task_code": "TASK-307",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "MILESTONE: 12 Month Complete",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Day 360",
+      "offset_end_days": 359,
+      "client_visible": false,
+      "sort_order": 307,
+      "offset_days": 359
+    },
+    {
+      "task_code": "TASK-308",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "Prepare Month 12 Comparison Report",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 361-365",
+      "offset_end_days": 364,
+      "client_visible": false,
+      "sort_order": 308,
+      "offset_days": 360
+    },
+    {
+      "task_code": "TASK-309",
+      "phase_seq": 13,
+      "phase_code": "P7",
+      "phase_name": "M12 Scale & renew",
+      "title": "12th Month Comparison Meeting",
+      "owner_label": "Admin",
+      "owner_function": "",
+      "when_rule": "Days 361-365",
+      "offset_end_days": 364,
+      "client_visible": false,
+      "sort_order": 309,
+      "offset_days": 360
+    }
+  ],
+  "weekly_table_tabs": [
+    [
+      "Admin",
+      [
+        "Admin"
+      ]
+    ],
+    [
+      "Member 5",
+      [
+        "Member 5"
+      ]
+    ],
+    [
+      "Member 4",
+      [
+        "Member 4"
+      ]
+    ],
+    [
+      "Member 2 / Member 3",
+      [
+        "Member 2",
+        "Member 3"
+      ]
+    ],
+    [
+      "Member 1",
+      [
+        "Member 1"
+      ]
+    ],
+    [
+      "Member 6",
+      [
+        "Member 6"
+      ]
+    ],
+    [
+      "Member 7",
+      [
+        "Member 7"
+      ]
+    ]
+  ],
+  "weekly_links_sample": [
+    {
+      "week_label": "Week 4 · 22-30 Nov 2026",
+      "client_type": "Restaurant",
+      "task_name": "Image Submission",
+      "platforms": "Pinterest, Flickr, Imgur",
+      "keywords": "best restaurant near me, family restaurant",
+      "topics": "Weekend menu, festive specials",
+      "is_sample": true
+    },
+    {
+      "week_label": "Week 4 · 22-30 Nov 2026",
+      "client_type": "Clinics",
+      "task_name": "Business Listing",
+      "platforms": "Hotfrog, Cylex, Brownbook",
+      "keywords": "clinic near me, health checkup",
+      "topics": "Seasonal wellness tips",
+      "is_sample": true
+    },
+    {
+      "week_label": "Week 4 · 22-30 Nov 2026",
+      "client_type": "Restaurant",
+      "task_name": "Blog Posting",
+      "platforms": "Medium, Tumblr",
+      "keywords": "neighborhood breakfast",
+      "topics": "How we make our house special",
+      "is_sample": true
+    },
+    {
+      "week_label": "Week 4 · 22-30 Nov 2026",
+      "client_type": "E-commerce",
+      "task_name": "Social Bookmarking",
+      "platforms": "Mix, Diigo, Pearltrees",
+      "keywords": "buy gifts online",
+      "topics": "Top 5 bestsellers",
+      "is_sample": true
+    },
+    {
+      "week_label": "Week 4 · 22-30 Nov 2026",
+      "client_type": "Clinics",
+      "task_name": "Article Submission",
+      "platforms": "Sooperarticles, EzineArticles",
+      "keywords": "clinic near me",
+      "topics": "Seasonal care tips",
+      "is_sample": true
+    }
+  ],
+  "chat_channels": [
+    {
+      "name": "general",
+      "is_dm": false,
+      "is_group": false,
+      "members": "all"
+    },
+    {
+      "name": "seo-team",
+      "is_dm": false,
+      "is_group": false,
+      "members": [
+        "Admin",
+        "Member 1",
+        "Member 4",
+        "Member 5",
+        "Member 6",
+        "Member 7"
+      ]
+    },
+    {
+      "name": "client-updates",
+      "is_dm": false,
+      "is_group": false,
+      "members": [
+        "Admin",
+        "Member 1",
+        "Member 2"
+      ]
+    }
+  ],
+  "blockers_sample": [
+    {
+      "client_code": "PXL-022",
+      "blocked_by": "Website content not received from client",
+      "owner": "Admin",
+      "is_sample": true
+    },
+    {
+      "client_code": "PXL-027",
+      "blocked_by": "GBP verification video pending",
+      "owner": "Member 1",
+      "is_sample": true
+    },
+    {
+      "client_code": "PXL-009",
+      "blocked_by": "Login for Search Console missing",
+      "owner": "Member 3",
+      "is_sample": true
+    }
+  ],
+  "playbook_entries": [
+    {
+      "title": "New client",
+      "body": "Manage > Clients > Add client, or hover a row and click + on its left edge. The Tracker row, weekly tasks and portal are created automatically."
+    },
+    {
+      "title": "Assign projects",
+      "body": "Manage > Team > N projects · View all, then tick clients."
+    },
+    {
+      "title": "Proof is wrong",
+      "body": "Member 1 / Member 2 sets Redo. The task stays in the weekly table."
+    },
+    {
+      "title": "Task not needed",
+      "body": "Open the Tracker cell and set NA. It disappears from the weekly table."
+    },
+    {
+      "title": "Give Admin",
+      "body": "Manage > Team > Admin switch (Admin only)."
+    }
+  ],
+  "rules": [
+    {
+      "title": "Approved only when Done",
+      "body": "A task counts as approved only when its Tracker cell is Done."
+    },
+    {
+      "title": "Lead first, then Admin",
+      "body": "A lead approves first. An Admin can approve only after that, and that marks the Tracker Done."
+    },
+    {
+      "title": "Week-end carry over",
+      "body": "Tasks not approved by the end of the week move to the Due list and come back into the new week."
+    },
+    {
+      "title": "NA removes the task",
+      "body": "Marking a cell NA removes the task from the weekly table."
+    },
+    {
+      "title": "Proof for every task",
+      "body": "Each task needs at least one working proof link (more are allowed)."
+    },
+    {
+      "title": "Month checks",
+      "body": "3rd, 6th, 9th and 12th month clients are flagged; check within 14 days the month before."
+    }
+  ],
+  "scheduled_jobs": [
+    {
+      "key": "nightly_sync",
+      "name": "Nightly sync",
+      "schedule_ist": "Daily 18:00",
+      "cron_utc": "30 12 * * *"
+    },
+    {
+      "key": "weekend_carry",
+      "name": "Week-end carry over",
+      "schedule_ist": "20:00 on 7th, 14th, 21st and last day of month",
+      "cron_utc": "30 14 * * *",
+      "guard": "run body only if IST day in (7,14,21) or is month end"
+    },
+    {
+      "key": "health_daily",
+      "name": "Daily health check",
+      "schedule_ist": "Daily 19:00",
+      "cron_utc": "30 13 * * *"
+    },
+    {
+      "key": "weekly_backup",
+      "name": "Weekly backup",
+      "schedule_ist": "Sunday 03:00",
+      "cron_utc": "30 21 * * 6"
+    },
+    {
+      "key": "monthly_archive",
+      "name": "Monthly archive",
+      "schedule_ist": "1st of month 04:00",
+      "cron_utc": "30 22 L * *",
+      "note": "pg_cron has no L; use '30 22 28-31 * *' with a guard that tomorrow (IST) is the 1st"
+    },
+    {
+      "key": "portal_refresh",
+      "name": "Portal refresh",
+      "schedule_ist": "Every 5 minutes",
+      "cron_utc": "*/5 * * * *"
+    }
+  ],
+  "app_settings_keys": [
+    "groq_api_key",
+    "gemini_api_key",
+    "slack_webhook_url",
+    "resend_api_key",
+    "resend_from_email",
+    "pilot_model_primary",
+    "pilot_model_fallback"
+  ],
+  "checklists": [
+    {
+      "title": "New client checklist",
+      "body": "Add the client in Manage\nCheck type (Restaurant / E-commerce)\nAdd portal email\nSend the portal link"
+    },
+    {
+      "title": "Weekly checklist (Member 1)",
+      "body": "Update Weekly links on Monday\nApprove proofs daily\nClear the Due list by Friday"
+    },
+    {
+      "title": "Weekly checklist (Admin)",
+      "body": "Final approvals\nCheck AI messages Friday 6 PM\nReview the 3rd/6th/9th/12th month list"
+    }
+  ]
+}

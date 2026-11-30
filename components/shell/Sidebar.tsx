@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useRef } from 'react';
 import { LogOut } from 'lucide-react';
+import { ActiveMark } from '@/components/ui/ActiveMark';
 import { signOutAction } from '@/lib/actions/auth';
 import { roleLabel } from '@/lib/auth/permissions';
 import { isActive, navFor } from '@/lib/nav';
@@ -18,10 +20,11 @@ export function Sidebar({ counts }: { counts: ShellCounts }) {
   const { user, actor } = useShell();
   const admin = user.role === 'admin';
   const sections = navFor(actor);
+  const navRef = useRef<HTMLElement>(null);
 
   return (
     <aside className="side" aria-label="Main">
-      <nav>
+      <nav ref={navRef}>
         {sections.map((section) => (
           <div key={section.title}>
             <div className="sect">{section.title}</div>
@@ -41,6 +44,7 @@ export function Sidebar({ counts }: { counts: ShellCounts }) {
             })}
           </div>
         ))}
+        <ActiveMark rootRef={navRef} selector='[aria-current="page"]' watch={pathname} axis="y" inset={7} className="nav-mark" />
       </nav>
       <div className="me">
         <Avatar name={user.shortName} color={user.avatarColor} />

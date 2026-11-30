@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { motionWait } from './usePresence';
 
 export interface ToastOptions {
   tone?: 'default' | 'error';
@@ -13,6 +14,7 @@ export interface ToastOptions {
 interface ToastItem extends ToastOptions {
   id: number;
   message: string;
+  leaving?: boolean;
 }
 
 interface ToastApi {
@@ -26,7 +28,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 
-  const dismiss = useCallback((id: number) => setItems((all) => all.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id: number) => {
+    setItems((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    window.setTimeout(() => setItems((all) => all.filter((t) => t.id !== id)), motionWait(160));
+  }, []);
 
   const toast = useCallback(
     (message: string, options: ToastOptions = {}) => {
@@ -44,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {items.map((t) => (
-          <div key={t.id} className="toast" data-tone={t.tone ?? 'default'}>
+          <div key={t.id} className="toast" data-tone={t.tone ?? 'default'} data-state={t.leaving ? 'closed' : 'open'}>
             <span>{t.message}</span>
             {t.action ? (
               <button

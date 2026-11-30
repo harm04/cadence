@@ -107,15 +107,30 @@ describe('portal model', () => {
     });
     expect(page).toContain('Demo Client 24 &lt;b&gt;</span> - Your work tracker');
     expect(page).not.toContain('Demo Client 24 <b>');
-    for (const t of ['Overview', 'Work Log', 'Live Links', 'Coming Up', 'Reports', 'PIXELIZT', 'CLIENT VIEW', 'LIVE', 'Sign out'])
+    for (const t of [
+      'Overview',
+      'Work Log',
+      'Live Links',
+      'Coming Up',
+      'Reports',
+      'PIXELIZT',
+      'CLIENT VIEW',
+      'LIVE',
+      'Sign out',
+      'brand-mark',
+    ])
       expect(page).toContain(t);
+    expect(page).toContain('rel="icon" href="/icon.svg"');
     expect(page).toContain('href="/p/report/' + uuid(10) + '"');
     expect(page).not.toMatch(/gradient\(.*#5B2EFF/i);
     expect(esc('"a"&<')).toBe('&quot;a&quot;&amp;&lt;');
   });
 
   it('renders the sign-in gate, and a preview gate that posts nothing', () => {
-    expect(renderGate({ preview: null })).toContain('/p/sign-in/code');
+    const gate = renderGate({ preview: null });
+    expect(gate).toContain('/p/sign-in/code');
+    expect(gate).toContain('brand-mark');
+    expect(gate).toContain('rel="icon" href="/icon.svg"');
     const pv = renderGate({ preview: { email: 'ow***@b.in' }, name: 'Demo Client 24' });
     expect(pv).toContain('We sent a 6-digit code to ow***@b.in');
     expect(pv).not.toContain('/p/sign-in/code');

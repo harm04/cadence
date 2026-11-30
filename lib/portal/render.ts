@@ -1,3 +1,4 @@
+import { cadenceMarkSvg } from '@/lib/brand/mark';
 import { CLIENT_SITE_CSS, CLIENT_SITE_OVERRIDES } from './css';
 import type { DoneRow, PortalModel, PortalStatus, ReportRow } from './model';
 
@@ -89,7 +90,7 @@ function reportActions(r: ReportRow, o: PortalRenderOptions): string {
 }
 
 function header(name: string, lastUpdated: string | null): string {
-  return `<header class="top"><div class="brand"><div class="brand-name">PIXELIZT</div><div class="brand-tag">CLIENT VIEW</div></div><div class="head-text"><h1 class="head-title"><span>${esc(
+  return `<header class="top"><div class="brand">${cadenceMarkSvg()}<div class="brand-copy"><div class="brand-name">PIXELIZT</div><div class="brand-tag">CLIENT VIEW</div></div></div><div class="head-text"><h1 class="head-title"><span>${esc(
     name,
   )}</span> - Your work tracker</h1><p class="head-sub">View only · Updates automatically${
     lastUpdated ? ` · <span id="lastUpdated">Last updated ${esc(lastUpdated)}</span>` : ''
@@ -97,7 +98,7 @@ function header(name: string, lastUpdated: string | null): string {
 }
 
 function doc(title: string, body: string, bodyAttrs = ''): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="alternate icon" href="/favicon.ico"><title>${esc(
     title,
   )}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>${CLIENT_SITE_CSS}${CLIENT_SITE_OVERRIDES}</style></head><body${bodyAttrs}>${body}</body></html>`;
 }

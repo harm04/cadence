@@ -1,3 +1,4 @@
+import { CadenceLockup } from '@/components/brand/CadenceLogo';
 import { getPublicEnv } from '@/lib/env';
 import { SignInForm } from './SignInForm';
 
@@ -13,11 +14,10 @@ export default async function SignInPage({ searchParams }: Props) {
   const notice = error === 'no-access' ? 'This account does not have access to Cadence. Ask an Admin to check your team profile.' : null;
 
   return (
-    <main className="grid min-h-screen place-items-center bg-side px-4 py-10">
+    <main className="view-enter grid min-h-screen place-items-center bg-side px-4 py-10">
       <div className="w-full max-w-[380px]">
-        <div className="mb-5 text-center">
-          <div className="brand-name">CADENCE</div>
-          <div className="brand-tag">BY PIXELIZT</div>
+        <div className="mb-5">
+          <CadenceLockup size={36} centered />
         </div>
         <div className="card">
           <div className="card-head">Sign in</div>

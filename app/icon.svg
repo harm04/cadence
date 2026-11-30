@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <style>
+    .b { fill: #1a1530; }
+    @media (prefers-color-scheme: dark) {
+      .b { fill: #f7f8fa; }
+    }
+  </style>
+  <rect class="b" x="1" y="9" width="3.25" height="6" rx="0.7"/>
+  <rect class="b" x="6.375" y="5" width="3.25" height="10" rx="0.7"/>
+  <rect class="b" x="11.75" y="1" width="3.25" height="14" rx="0.7"/>
+</svg>

@@ -96,7 +96,7 @@ export function SortableRow({ id, name, onInsert, highlight, children }: Sortabl
   let drop: 'drop-a' | 'drop-b' | null = null;
   if (activeId && overId === id && activeId !== id) drop = ids.indexOf(id) > ids.indexOf(activeId) ? 'drop-a' : 'drop-b';
   return (
-    <tr ref={setNodeRef} data-row={id} className={cx(drop, isDragging && 'dragging', highlight && 'own')}>
+    <tr ref={setNodeRef} data-row={id} className={cx(drop, isDragging && 'dragging', highlight && 'own row-flash')}>
       <td className="dh">
         <button
           type="button"

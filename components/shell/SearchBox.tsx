@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { forwardRef, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { Search } from 'lucide-react';
 import { searchAction, type SearchHit } from '@/lib/actions/search';
+import { usePresence } from '@/components/ui/usePresence';
 
 /**
  * Global search. "/" or Cmd/Ctrl+K focuses it (handled in AppShell).
@@ -59,6 +60,7 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
   }
 
   const showList = open && q.trim().length > 0;
+  const list = usePresence(showList, 140);
   const clients = hits.filter((h) => h.kind === 'client');
   const tasks = hits.filter((h) => h.kind === 'task');
 
@@ -99,8 +101,8 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
         }}
       />
       <kbd aria-hidden="true">⌘K</kbd>
-      {showList ? (
-        <div id={listId} role="listbox" aria-label="Search results" className="sdrop">
+      {list.mounted ? (
+        <div id={listId} role="listbox" aria-label="Search results" className="sdrop pop" data-state={list.state}>
           {error ? <div className="sr none">{error}</div> : null}
           {!error && !pending && hits.length === 0 ? <div className="sr none">No clients or tasks match “{q.trim()}”.</div> : null}
           {clients.length ? <div className="sh">Clients</div> : null}

@@ -131,7 +131,6 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
   const closeDrawer = useCallback(() => {
     selectedRef.current = null;
     setSelected(null);
-    setDetail(null);
   }, []);
   useEffect(() => setTaskDrawerOpen(selected !== null), [selected, setTaskDrawerOpen]);
   useEffect(() => () => setTaskDrawerOpen(false), [setTaskDrawerOpen]);
@@ -505,8 +504,7 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
         <div className="info mb-3">
           <Lock size={14} aria-hidden="true" />
           <span>
-            You see only <b>your</b> table. You can add tasks and proof links. Status and approval columns are locked to leads
-            and Admin.
+            You see only <b>your</b> table. You can add tasks and proof links. Status and approval columns are locked to leads and Admin.
           </span>
         </div>
       ) : null}
@@ -595,18 +593,17 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
         min={month}
         max={lastDay}
       />
-      {selected ? (
-        <TaskDrawer
-          detail={detail}
-          loading={loadingDetail}
-          error={detailError}
-          onClose={closeDrawer}
-          onChanged={(d) => {
-            setDetail(d);
-            reloadSoon();
-          }}
-        />
-      ) : null}
+      <TaskDrawer
+        open={selected !== null}
+        detail={detail}
+        loading={loadingDetail}
+        error={detailError}
+        onClose={closeDrawer}
+        onChanged={(d) => {
+          setDetail(d);
+          reloadSoon();
+        }}
+      />
     </>
   );
 }

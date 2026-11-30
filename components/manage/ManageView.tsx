@@ -6,6 +6,8 @@ import { X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { Segmented } from '@/components/ui/Segmented';
+import { Tabs } from '@/components/ui/Tabs';
 import { Toggle } from '@/components/ui/Toggle';
 import { useToast } from '@/components/ui/Toast';
 import { AssignedProjectsPanel } from '@/components/weekly/AssignedProjectsPanel';
@@ -13,6 +15,7 @@ import type { ActionResult } from '@/lib/actions/result';
 import {
   addTeamMember,
   insertClientBelow,
+  insertFirstPhaseTask,
   insertTaskBelow,
   reorderRows,
   updateClientField,
@@ -91,6 +94,7 @@ export function ManageView(props: ManageViewProps) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [projectsFor, setProjectsFor] = useState<{ id: string; short: string } | null>(null);
   const [newMember, setNewMember] = useState<{ afterId: string | null } | null>(null);
+  const [firstTaskOpen, setFirstTaskOpen] = useState(false);
 
   useEffect(() => setClients(props.clients), [props.clients]);
   useEffect(() => setTasks(props.tasks), [props.tasks]);
@@ -273,7 +277,10 @@ export function ManageView(props: ManageViewProps) {
   }
 
   const counts = { clients: clients.length, tasks: tasks.length, team: team.length };
-  const addLabel = { clients: '+ Add client', tasks: '+ Add task', team: '+ Add member' }[tab];
+  const addLabel =
+    tab === 'tasks' && tasks.length === 0
+      ? 'Add first phase & task'
+      : { clients: '+ Add client', tasks: '+ Add task', team: '+ Add member' }[tab];
 
   return (
     <>
@@ -288,8 +295,11 @@ export function ManageView(props: ManageViewProps) {
           onClick={() => {
             if (tab === 'clients') void addClient(null);
             else if (tab === 'tasks') {
-              const last = phaseTasks.at(-1);
-              if (last) void addTask(last.id);
+              if (tasks.length === 0) setFirstTaskOpen(true);
+              else {
+                const last = phaseTasks.at(-1);
+                if (last) void addTask(last.id);
+              }
             } else setNewMember({ afterId: team.at(-1)?.id ?? null });
           }}
         >
@@ -298,27 +308,29 @@ export function ManageView(props: ManageViewProps) {
       </div>
       <div className="info mb-3">
         <span>
-          Edit any cell in place. Hover a row and click <b>+</b> on its left edge to add a row below it. Drag the 6-dot handle to reorder.
-          Changes update the <b>Tracker</b>, <b>Weekly tables</b> and the <b>Client portal</b> straight away.
+          {tab === 'tasks' && tasks.length === 0 ? (
+            'Start with a phase and its first task. After that, edit any cell in place, hover a row to insert below it, and drag the handle to reorder.'
+          ) : (
+            <>
+              Edit any cell in place. Hover a row and click <b>+</b> on its left edge to add a row below it. Drag the 6-dot handle to
+              reorder. Changes update the <b>Tracker</b>, <b>Weekly tables</b> and the <b>Client portal</b> straight away.
+            </>
+          )}
         </span>
       </div>
-      <div className="mtabs" role="tablist" aria-label="Manage">
-        {(['clients', 'tasks', 'team'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            className="mtab"
-            aria-selected={tab === k}
-            onClick={() => {
-              setTab(k);
-              window.history.replaceState(null, '', `/manage?tab=${k}`);
-            }}
-          >
-            {k === 'clients' ? 'Clients' : k === 'tasks' ? 'Tasks' : 'Team'} <span className="c">{counts[k]}</span>
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Manage"
+        value={tab}
+        onChange={(k) => {
+          setTab(k);
+          window.history.replaceState(null, '', `/manage?tab=${k}`);
+        }}
+        items={[
+          { value: 'clients', label: 'Clients', count: counts.clients },
+          { value: 'tasks', label: 'Tasks', count: counts.tasks },
+          { value: 'team', label: 'Team', count: counts.team },
+        ]}
+      />
 
       {tab === 'clients' ? (
         <div className="tbl-wrap">
@@ -429,23 +441,31 @@ export function ManageView(props: ManageViewProps) {
         </div>
       ) : null}
 
-      {tab === 'tasks' ? (
+      {tab === 'tasks' && tasks.length === 0 ? (
+        <div className="empty">
+          <p className="m-0">
+            No phases or tasks yet. Add a phase code, a phase name and the first task. Each client then gets a Tracker cell for it.
+          </p>
+          <Button variant="primary" className="mt-3" onClick={() => setFirstTaskOpen(true)}>
+            Add first phase & task
+          </Button>
+        </div>
+      ) : null}
+
+      {tab === 'tasks' && tasks.length > 0 ? (
         <>
           <div className="toolbar">
-            <div className="fseg" role="group" aria-label="Phase">
-              {props.phases.map((p) => (
-                <button
-                  key={p.seq}
-                  type="button"
-                  aria-pressed={p.seq === phaseSeq}
-                  onClick={() => setPhaseSeq(p.seq)}
-                  title={`${p.code} · ${p.name}`}
-                >
-                  {p.code}
-                  <span className="n">{tasks.filter((t) => t.phaseSeq === p.seq).length}</span>
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Phase"
+              value={String(phaseSeq)}
+              onChange={(v) => setPhaseSeq(Number(v))}
+              options={props.phases.map((p) => ({
+                value: String(p.seq),
+                label: p.code,
+                count: tasks.filter((t) => t.phaseSeq === p.seq).length,
+                title: `${p.code} · ${p.name}`,
+              }))}
+            />
           </div>
           <div className="tbl-wrap">
             <table className="tbl" id="mTasks">
@@ -598,6 +618,23 @@ export function ManageView(props: ManageViewProps) {
         </>
       ) : null}
 
+      <FirstPhaseTaskModal
+        open={firstTaskOpen}
+        owners={[...new Set(team.map((m) => m.short))]}
+        defaultOwner={team.find((m) => m.isAdmin)?.short ?? team[0]?.short ?? ''}
+        onClose={() => setFirstTaskOpen(false)}
+        onSave={async (input) => {
+          const res = await insertFirstPhaseTask(input);
+          if (!res.ok) return res;
+          setFirstTaskOpen(false);
+          setPhaseSeq(res.data.phaseSeq);
+          setHighlight(res.data.id);
+          setFocusId(res.data.id);
+          toast(`${res.data.code} added in ${input.phaseCode.trim().toUpperCase()} · one Tracker cell per client`);
+          router.refresh();
+          return res;
+        }}
+      />
       <AssignedProjectsPanel member={projectsFor} onClose={() => setProjectsFor(null)} onChanged={() => router.refresh()} />
       <NewMemberModal
         open={newMember !== null}
@@ -691,6 +728,101 @@ function SelectCell({
         </option>
       ))}
     </select>
+  );
+}
+
+function FirstPhaseTaskModal({
+  open,
+  owners,
+  defaultOwner,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  owners: string[];
+  defaultOwner: string;
+  onClose: () => void;
+  onSave: (v: { phaseCode: string; phaseName: string; title: string; ownerLabel: string }) => Promise<ActionResult<unknown>>;
+}) {
+  const [code, setCode] = useState('P1');
+  const [name, setName] = useState('');
+  const [title, setTitle] = useState('New task');
+  const [owner, setOwner] = useState(defaultOwner);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setCode('P1');
+    setName('');
+    setTitle('New task');
+    setOwner(defaultOwner);
+    setErrors({});
+  }, [open, defaultOwner]);
+  async function submit() {
+    setBusy(true);
+    const res = await onSave({ phaseCode: code, phaseName: name, title, ownerLabel: owner });
+    setBusy(false);
+    if (!res.ok) setErrors({ form: res.error, ...(res.fieldErrors ?? {}) });
+  }
+  const field = (k: string): ReactNode => (errors[k] ? <span className="err">{errors[k]}</span> : null);
+  const ready = code.trim() && name.trim() && title.trim() && owner && owners.length > 0;
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add first phase & task"
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>
+            {busy ? 'Adding' : 'Add phase & task'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) void submit();
+        }}
+      >
+        {owners.length === 0 ? <p className="err mt-0">Add a team member first so the task has an owner.</p> : null}
+        <label className="fl">
+          Phase code
+          <input className="inp" data-autofocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="P1" maxLength={8} />
+          {field('phaseCode')}
+        </label>
+        <label className="fl">
+          Phase name
+          <input className="inp" value={name} onChange={(e) => setName(e.target.value)} placeholder="Onboarding" />
+          {field('phaseName')}
+        </label>
+        <label className="fl">
+          Task
+          <input className="inp" value={title} onChange={(e) => setTitle(e.target.value)} />
+          {field('title')}
+        </label>
+        <label className="fl">
+          Owner
+          <select className="inp" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">
+            {owners.map((short) => (
+              <option key={short} value={short}>
+                {short}
+              </option>
+            ))}
+          </select>
+          {field('ownerLabel')}
+        </label>
+        <p className="m-0 text-[11.5px] text-muted">The when-rule starts as Day 1. Change it on the row after the task exists.</p>
+        {errors.form && !errors.phaseCode && !errors.phaseName && !errors.title && !errors.ownerLabel ? (
+          <span className="err">{errors.form}</span>
+        ) : null}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
   );
 }
 

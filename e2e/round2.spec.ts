@@ -194,14 +194,53 @@ test('6: the day error does not change the row height or its neighbours', async 
   const cell = page.getByLabel(`Start day of ${code}`);
   await cell.fill(String(end + 5));
   await cell.press('Enter');
-  await expect(row.getByRole('alert')).toContainText('must be on or after the start day');
+  await expect(page.locator('.cell-err')).toContainText('must be on or after the start day');
   await expect.poll(async () => (await heights()).every(Boolean)).toBe(true);
   const [h1, n1] = await heights();
   expect(Math.abs(h1!.height - h0!.height)).toBeLessThan(0.5);
   expect(Math.abs(n1!.y - n0!.y)).toBeLessThan(2); // a wrapped message used to push rows down by 15px or more
   // The message is a floating note: it is below the cell and as wide as its text, not a narrow column.
-  const msg = await row.getByRole('alert').boundingBox();
+  const msg = await page.locator('.cell-err').boundingBox();
   expect(msg!.width).toBeGreaterThan(150);
+  // Round 3: nothing clips it. It sits wholly inside the window and the table wrapper grows no scrollbar.
+  const vp = page.viewportSize()!;
+  expect(msg!.y).toBeGreaterThanOrEqual(0);
+  expect(msg!.y + msg!.height).toBeLessThanOrEqual(vp.height);
+  const wrap = await page.locator('#mTasks').evaluate((el) => {
+    let n: HTMLElement | null = el as HTMLElement;
+    while (n && n.scrollHeight <= n.clientHeight + 1 && !n.classList.contains('tbl-wrap')) n = n.parentElement;
+    return n && n.classList.contains('tbl-wrap') ? n.scrollHeight - n.clientHeight : 0;
+  });
+  expect(wrap).toBeLessThanOrEqual(1);
+});
+
+test('6 (round 3): near the bottom edge the error flips above the cell and closes on scroll', async ({ as }) => {
+  const page = await as('admin');
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.goto('/manage?tab=tasks');
+  const row = page.locator('#mTasks tbody tr').last();
+  const code = (await row.locator('td:nth-child(3)').innerText()).trim();
+  await row.scrollIntoViewIfNeeded();
+  const end = Number(one(`select offset_end_days from tasks_master where task_code = ${q(code)}`));
+  const cell = page.getByLabel(`Start day of ${code}`);
+  await cell.fill(String(end + 5));
+  await cell.press('Enter');
+  const alert = page.locator('.cell-err');
+  await expect(alert).toContainText('must be on or after the start day');
+  const a = (await alert.boundingBox())!;
+  const c = (await cell.boundingBox())!;
+  expect(a.y + a.height).toBeLessThanOrEqual(520);
+  expect(a.y).toBeGreaterThanOrEqual(0);
+  if (c.y + c.height + a.height + 12 > 520) expect(a.y + a.height).toBeLessThanOrEqual(c.y + 1);
+  await page.locator('#mTasks').evaluate((el) => {
+    for (let n: HTMLElement | null = el as HTMLElement; n; n = n.parentElement) {
+      if (n.scrollHeight > n.clientHeight + 4 && getComputedStyle(n).overflowY !== 'visible') {
+        n.scrollTop = Math.max(0, n.scrollTop - 60);
+        return;
+      }
+    }
+  });
+  await expect(alert).toHaveCount(0);
 });
 
 test('7: five quick client-visible toggles leave one activity entry that shows the final value', async ({ as }) => {

@@ -342,7 +342,8 @@ describe('QA round 2', () => {
   });
 
   it('item 6: the cell error is a floating note, not part of the row', () => {
-    expect(read('app/globals.css')).toMatch(/\.cell-err \{\s*position: absolute/);
+    expect(read('app/globals.css')).toMatch(/\.cell-err \{\s*position: fixed/);
+    expect(read('components/manage/ManageView.tsx')).toContain('createPortal(');
   });
 
   it('item 7: the activity log folds repeat changes of one field', () => {

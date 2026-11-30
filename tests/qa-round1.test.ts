@@ -7,6 +7,8 @@ import { dbError } from '@/lib/actions/shared';
 import { can, type Actor } from '@/lib/auth/permissions';
 import { previewKind } from '@/components/chat/AttachmentPreview';
 import { groupNameHint } from '@/lib/chat/model';
+import { APPROVALS_NOTE, leadStepNote } from '@/lib/today/approvalNote';
+import { groupByWeek } from '@/lib/weekly/model';
 import { copyText } from '@/lib/clipboard';
 import { LAST_CLIENT_COOKIE, pickClient, rememberClient } from '@/lib/lastClient';
 import { plural } from '@/lib/format';
@@ -299,5 +301,57 @@ describe('items 17, 23 and 25: copy and feedback', () => {
   it('the blocker form clears its error when you type or reopen it', () => {
     const src = read('components/today/BlockersCard.tsx');
     expect(src.match(/setError\(null\)/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('QA round 2', () => {
+  const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
+  const row = (due: string) => ({ kind: 'entry', due }) as never;
+
+  it('item 2: rows pulled in from the neighbouring month land in the first or last week', () => {
+    const rows = [row('2026-11-30'), row('2026-12-01'), row('2026-12-09'), row('2026-12-31'), row('2027-01-03')];
+    const g = groupByWeek(rows, '2026-12-01');
+    expect(g[1].map((r) => r.due)).toEqual(['2026-11-30', '2026-12-01']);
+    expect(g[2].map((r) => r.due)).toEqual(['2026-12-09']);
+    expect(g[4].map((r) => r.due)).toEqual(['2026-12-31', '2027-01-03']);
+    // Without a month nothing changes.
+    expect(groupByWeek([row('2026-11-30')])[4]).toHaveLength(1);
+  });
+
+  it('item 2: the SQL reads the current week as well as the month', () => {
+    const sqlText = read('supabase/migrations/002_qa_round2.sql');
+    expect(sqlText).toContain('v_rf := least(v_rf, v_ws)');
+    expect(read('supabase/schema.sql')).toContain('v_rt := greatest(v_rt, v_we)');
+  });
+
+  it('item 3: the approvals list names the Lead step', () => {
+    expect(leadStepNote({ lead: 'Approved', skipsLead: false })).toBe('Lead approved');
+    expect(leadStepNote({ lead: null, skipsLead: true })).toBe('No Lead step (Admin task)');
+    expect(leadStepNote({ lead: null, skipsLead: false })).toBe('Lead step pending');
+    expect(APPROVALS_NOTE).not.toMatch(/Lead already approved/);
+  });
+
+  it('item 4: the chat header uses the plural helper', () => {
+    expect(read('components/chat/ChatView.tsx')).toContain("plural(current.memberCount, 'member')");
+    expect(plural(1, 'member')).toBe('1 member');
+  });
+
+  it('item 1: the Sign out tooltip opens to the left and the sidebar never scrolls sideways', () => {
+    expect(read('components/shell/Sidebar.tsx')).toContain('tooltipSide="left"');
+    expect(read('app/globals.css')).toMatch(/\.side \{[^}]*overflow-x: hidden/);
+  });
+
+  it('item 6: the cell error is a floating note, not part of the row', () => {
+    expect(read('app/globals.css')).toMatch(/\.cell-err \{\s*position: absolute/);
+  });
+
+  it('item 7: the activity log folds repeat changes of one field', () => {
+    expect(read('supabase/migrations/002_qa_round2.sql')).toContain("v_action in ('client_visible_changed', 'status_changed')");
+  });
+
+  it('item 8: the weekly person page loads one table, not one per tab', () => {
+    const page = read('app/(app)/weekly/[tab]/page.tsx');
+    expect(page.match(/rpc\('weekly_table'/g)).toHaveLength(1);
+    expect(read('lib/actions/weekly.ts')).toContain('export async function loadWeeklyCounts');
   });
 });

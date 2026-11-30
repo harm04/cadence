@@ -33,6 +33,35 @@ export async function loadWeeklyTable(input: z.input<typeof tableInput>): Promis
   }
 }
 
+const countsInput = z.object({ month: isoDate, groups: z.array(z.object({ slug: z.string().max(80), memberIds: z.array(uuid).min(1).max(10) })).max(30) });
+
+/**
+ * Row counts for the tab strip (QA round 2, item 8). They load after the page
+ * shows, so opening a person's table no longer waits for every other tab.
+ */
+export async function loadWeeklyCounts(input: z.input<typeof countsInput>): Promise<ActionResult<Record<string, number>>> {
+  try {
+    const parsed = countsInput.safeParse(input);
+    if (!parsed.success) return fromZodError(parsed.error);
+    const user = await requireStaffAction();
+    assertCan(user, 'weekly.viewAll');
+    const supabase = await createClient();
+    const results = await Promise.all(
+      parsed.data.groups.map((g) => supabase.rpc('weekly_table', { p_member_ids: g.memberIds, p_month: parsed.data.month })),
+    );
+    const out: Record<string, number> = {};
+    for (const [i, g] of parsed.data.groups.entries()) {
+      const r = results[i];
+      if (!r || r.error) continue;
+      const t = weeklyTableSchema.parse(r.data);
+      out[g.slug] = t.entries.length + t.own.length;
+    }
+    return ok(out);
+  } catch (err) {
+    return fromUnknownError(err);
+  }
+}
+
 async function loadMemberTask(supabase: Supabase, id: string) {
   const { data } = await supabase.from('member_tasks').select('id, owner_id, client_id').eq('id', id).maybeSingle();
   return data ? { id: data.id, ownerId: data.owner_id, clientId: data.client_id } : null;

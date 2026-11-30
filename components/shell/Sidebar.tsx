@@ -70,7 +70,7 @@ function SignOutButton() {
     <IconButton
       type="submit"
       label={pending ? 'Signing out' : 'Sign out'}
-      tooltipSide="top"
+      tooltipSide="left"
       disabled={pending}
       aria-busy={pending || undefined}
       icon={<LogOut aria-hidden="true" />}

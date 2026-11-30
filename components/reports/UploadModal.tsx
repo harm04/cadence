@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { cx } from '@/components/ui/cx';
 import { saveReport } from '@/lib/actions/reports';
+import { formatSize } from '@/lib/chat/model';
 import { getBrowserClient } from '@/lib/supabase/client';
 import type { ReportRow } from './ReportsView';
 
@@ -33,6 +34,8 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Which step is running, so the dialog shows progress instead of a silent wait (QA round 2, item 5). */
+  const [stage, setStage] = useState<'upload' | 'save' | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const wasOpen = useRef(false);
@@ -62,12 +65,14 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
     const c = clients.find((x) => x.id === client);
     if (!c) return setError('Pick a client');
     setBusy(true);
+    setStage(file ? 'upload' : 'save');
     setError(null);
     let storagePath: string | null = null;
     if (file) {
       const sb = getBrowserClient();
       if (!sb) {
         setBusy(false);
+        setStage(null);
         return setError('Supabase is not configured.');
       }
       storagePath = `${c.code}/${month}/${crypto.randomUUID()}.pdf`;
@@ -76,9 +81,11 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
         .upload(storagePath, file, { contentType: 'application/pdf', upsert: false });
       if (upError) {
         setBusy(false);
+        setStage(null);
         return setError(`Upload failed: ${upError.message}`);
       }
     }
+    setStage('save');
     const res = await saveReport({
       clientId: c.id,
       month,
@@ -89,6 +96,7 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
       hidden,
     });
     setBusy(false);
+    setStage(null);
     if (!res.ok) {
       if (storagePath) await getBrowserClient()?.storage.from('client-reports').remove([storagePath]);
       return setError(res.fieldErrors ? (Object.values(res.fieldErrors)[0] ?? res.error) : res.error);
@@ -118,11 +126,11 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
       title="Upload monthly report"
       footer={
         <>
-          <Button variant="quiet" onClick={onClose}>
+          <Button variant="quiet" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => void save()}>
-            {busy ? 'Saving' : 'Save report'}
+          <Button variant="primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void save()}>
+            {stage === 'upload' ? 'Uploading' : busy ? 'Saving' : 'Save report'}
           </Button>
         </>
       }
@@ -210,6 +218,16 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
       <label className="mt-3 flex items-center gap-2 text-[12.5px]">
         <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Hide from client for now
       </label>
+      {stage ? (
+        <div className="upl-progress" role="status" aria-live="polite">
+          <div className="upl-bar" aria-hidden="true">
+            <span />
+          </div>
+          <span className="small muted">
+            {stage === 'upload' ? `Step 1 of 2: uploading ${file?.name ?? 'the PDF'}${file ? ` (${formatSize(file.size)})` : ''}` : file ? 'Step 2 of 2: saving the report' : 'Saving the report'}
+          </span>
+        </div>
+      ) : null}
       {error ? (
         <p className="err mt-2" role="alert">
           {error}

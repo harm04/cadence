@@ -498,4 +498,47 @@ select pg_temp.expect(
   has_function_privilege('authenticated', 'public.admin_set_password_display(uuid, text, text)', 'execute'),
   'item 1: signed-in users may call the password function (it checks for Admin itself)');
 
+-- QA round 2 -----------------------------------------------------------
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+create temp table e7 as select id, coalesce(client_visible, false) as v0 from public.tracker_entries order by id limit 1;
+grant select on e7 to authenticated;
+update public.tracker_entries set client_visible = not (select v0 from e7) where id = (select id from e7);
+update public.tracker_entries set client_visible = (select v0 from e7) where id = (select id from e7);
+update public.tracker_entries set client_visible = not (select v0 from e7) where id = (select id from e7);
+select pg_temp.expect(
+  (select count(*) from public.activity_log where entity_id = (select id::text from e7) and action = 'client_visible_changed') = 1,
+  'item 7: three quick client-visible toggles leave one activity entry');
+select pg_temp.expect(
+  (select (after ->> 'client_visible')::boolean from public.activity_log where entity_id = (select id::text from e7) and action = 'client_visible_changed')
+    is distinct from (select v0 from e7),
+  'item 7: the entry shows the final value');
+update public.tracker_entries set client_visible = (select v0 from e7) where id = (select id from e7);
+select pg_temp.expect(
+  (select count(*) from public.activity_log where entity_id = (select id::text from e7) and action = 'client_visible_changed') = 0,
+  'item 7: toggling back to where it began leaves no entry');
+
+-- Item 2: Weekly lists every entry Today counts for the current week, even across a month edge.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+create temp table w2 as select public.week_start_ist(public.today_ist()) as ws;
+grant select on w2 to authenticated;
+select pg_temp.act_as(null);
+reset role;
+update public.tracker_entries set due_date = (select ws from w2), carried_over_count = 0, status = null, admin_approval = null
+ where id = (select id from e7);
+update public.tracker_entries set due_date = (select ws from w2) + 6, carried_over_count = 0, status = null, admin_approval = null
+ where id = (select id from public.tracker_entries where id <> (select id from e7) order by id limit 1);
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect(
+  (select count(*) from jsonb_array_elements(public.weekly_table(array(select id from public.users_profile where role = 'admin'), (select ws from w2))->'entries') x
+    where (x->>'due')::date between (select ws from w2) and (select ws from w2) + 6)
+  >= (select (o->>'open')::int from jsonb_array_elements(public.today_overview()->'workload') o
+       where o->>'id' = '00000000-0000-0000-0000-000000000001') - (select count(*) from public.member_tasks),
+  'item 2: Weekly lists at least the entries Today counts for the week, in the week''s first month');
+select pg_temp.expect(
+  (select count(*) from jsonb_array_elements(public.weekly_table(array(select id from public.users_profile where role = 'admin'), ((select ws from w2) + 6))->'entries') x
+    where (x->>'due')::date = (select ws from w2))
+  = (select count(*) from jsonb_array_elements(public.weekly_table(array(select id from public.users_profile where role = 'admin'), (select ws from w2))->'entries') x
+    where (x->>'due')::date = (select ws from w2)),
+  'item 2: the week''s first day shows in the Weekly table of both months the week touches');
+
 rollback;

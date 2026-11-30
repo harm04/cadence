@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { APPROVALS_NOTE, leadStepNote } from '@/lib/today/approvalNote';
 import { Button } from '@/components/ui/Button';
 import { StatusSelect } from '@/components/ui/StatusSelect';
 import { useToast } from '@/components/ui/Toast';
@@ -140,7 +141,7 @@ export function TodayView({ data, checks, firstName, clients, team }: Props) {
               Approve selected{selected.size ? ` (${selected.size})` : ''}
             </Button>
           </div>
-          <p className="small muted tnote">Lead already approved and proof attached. Approving marks the Tracker cell Done.</p>
+          <p className="small muted tnote">{APPROVALS_NOTE}</p>
           <table className="tbl plain" id="apTbl">
             <tbody>
               {approvals.length === 0 ? (
@@ -176,7 +177,7 @@ export function TodayView({ data, checks, firstName, clients, team }: Props) {
                       {a.title}
                       <div className="small muted">
                         {a.owner} | {a.links} {a.links === 1 ? 'link' : 'links'}
-                        {a.kind === 'own' ? ' | own task' : ''}
+                        {a.kind === 'own' ? ' | own task' : ''} | {leadStepNote(a)}
                       </div>
                     </td>
                     <td className="tdue">

@@ -143,6 +143,74 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
   const today = todayIst();
 
   switch (call.name) {
+    case 'get_counts': {
+      const what = (a.what ?? 'clients').toLowerCase();
+      if (what.startsWith('task')) {
+        const { count, error } = await sb.from('tasks_master').select('id', { count: 'exact', head: true }).is('archived_at', null);
+        if (error) return { ok: false, changed: false, text: 'I could not read the task list just now. Try again.' };
+        const n = count ?? 0;
+        return { ok: true, changed: false, text: `Cadence has ${n} active ${n === 1 ? 'task' : 'tasks'} in the master list. Each one has a Tracker cell for every client.` };
+      }
+      if (what.startsWith('phase')) {
+        const { data, error } = await sb.from('phases_v').select('phase_seq, phase_code, phase_name').order('phase_seq');
+        if (error) return { ok: false, changed: false, text: 'I could not read the phases just now. Try again.' };
+        const n = data?.length ?? 0;
+        return {
+          ok: true,
+          changed: false,
+          text: `Cadence has ${n} ${n === 1 ? 'phase' : 'phases'}${n ? `: ${(data ?? []).map((p) => `${p.phase_code} ${p.phase_name}`).join(', ')}` : ''}.`,
+        };
+      }
+      if (what.startsWith('team') || what.startsWith('member') || what === 'people') {
+        const team = await people(sb);
+        const n = team.length;
+        return { ok: true, changed: false, text: `The team has ${n} active ${n === 1 ? 'member' : 'members'}: ${team.map((p) => p.name).join(', ')}.` };
+      }
+      const { count, error } = await sb.from('clients').select('id', { count: 'exact', head: true }).is('archived_at', null);
+      if (error) return { ok: false, changed: false, text: 'I could not read the client list just now. Try again.' };
+      const n = count ?? 0;
+      return {
+        ok: true,
+        changed: false,
+        text: `You can see ${n} active ${n === 1 ? 'client' : 'clients'}${user.role === 'admin' ? '' : ' (the clients assigned to you)'}.`,
+        links: [{ label: 'Open the Tracker', href: '/tracker' }],
+      };
+    }
+
+    case 'get_client_summary': {
+      const name = (a.client ?? '').trim();
+      if (!name) return { ok: false, changed: false, text: 'Which client? Give a name or a code such as PXL-001.' };
+      const c = pickClient(await clients(sb), name);
+      if (c.kind === 'none') return { ok: false, changed: false, text: `I could not find a client called "${name}".` };
+      if (c.kind === 'many') return { ok: false, changed: false, text: `More than one client matches: ${c.options.map((x) => `${x.name} (${x.code})`).join(', ')}. Say which one.` };
+      const cutoff = addBusinessDays(today, -7);
+      const [{ data: cells, error }, { data: assigned }] = await Promise.all([
+        sb.from('tracker_entries').select('status, due_date, tasks_master!inner(archived_at)').eq('client_id', c.item.id).is('tasks_master.archived_at', null),
+        sb.from('client_assignments').select('team_public!inner(name, role, is_active)').eq('client_id', c.item.id),
+      ]);
+      if (error) return { ok: false, changed: false, text: 'I could not read the Tracker just now. Try again.' };
+      const rows = (cells ?? []) as unknown as { status: 'Done' | 'Due' | 'NA' | null; due_date: string }[];
+      const n = { Done: 0, Due: 0, NA: 0, empty: 0, overdue: 0 };
+      for (const r of rows) {
+        if (r.status === 'Done') n.Done += 1;
+        else if (r.status === 'Due') {
+          n.Due += 1;
+          if (r.due_date < cutoff) n.overdue += 1;
+        } else if (r.status === 'NA') n.NA += 1;
+        else n.empty += 1;
+      }
+      const team = ((assigned ?? []) as unknown as { team_public: { name: string; role: string; is_active: boolean } }[])
+        .map((x) => x.team_public)
+        .filter((p) => p.is_active && p.role !== 'admin')
+        .map((p) => p.name);
+      return {
+        ok: true,
+        changed: false,
+        text: `${c.item.code} ${c.item.name}: ${n.Done} Done, ${n.Due} Due (${n.overdue} overdue), ${n.NA} NA, ${n.empty} not marked, out of ${rows.length} Tracker cells. Assigned team: ${team.length ? team.join(', ') : 'nobody yet'}.`,
+        links: [{ label: `Client 360 · ${c.item.name}`, href: `/clients/${c.item.code}` }],
+      };
+    }
+
     case 'get_overdue': {
       const cutoff = addBusinessDays(today, -7);
       let q = sb
@@ -350,7 +418,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
           return {
             ok: true,
             changed: true,
-            text: `Done. Added the link to ${p.item.short}'s task "${r.item.title}". It returned HTTP ${res.data.status}.`,
+            text: `Done. Added the link to ${p.item.short}'s task "${r.item.title}". Cadence is checking it now.`,
           };
         }
         if (r.kind === 'many') return many('task', r.options, (x) => `${x.title} (${formatDay(x.due_date, false)})`);
@@ -370,7 +438,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       return {
         ok: true,
         changed: true,
-        text: `Done. Added the proof link to ${cell.client.name} · ${cell.entry.task.title}. It returned HTTP ${res.data.status}.`,
+        text: `Done. Added the proof link to ${cell.client.name} · ${cell.entry.task.title}. Cadence is checking it now.`,
       };
     }
 

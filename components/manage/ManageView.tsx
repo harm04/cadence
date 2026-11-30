@@ -1,10 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { Archive, UserX, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { IconButton } from '@/components/ui/IconButton';
 import { Modal } from '@/components/ui/Modal';
 import { Segmented } from '@/components/ui/Segmented';
 import { Tabs } from '@/components/ui/Tabs';
@@ -14,91 +16,118 @@ import { AssignedProjectsPanel } from '@/components/weekly/AssignedProjectsPanel
 import type { ActionResult } from '@/lib/actions/result';
 import {
   addTeamMember,
-  insertClientBelow,
-  insertFirstPhaseTask,
+  archiveClient,
+  archiveTask,
+  insertClient,
+  insertPhase,
   insertTaskBelow,
   reorderRows,
+  setMemberActive,
   updateClientField,
   updateMemberField,
   updateTaskField,
   type IntegrationSummary,
 } from '@/lib/actions/manage';
 import { setAssignment } from '@/lib/actions/weekly';
+import { todayIst } from '@/lib/domain/dates';
+import { plural } from '@/lib/format';
+import { useSerialMutations } from '@/lib/hooks/useSerialMutations';
+import { LIMITS, sameName, splitOwners, type ManageClient, type ManageMember, type ManagePhase, type ManageTask } from '@/lib/manage/types';
+import { whenOptions } from '@/lib/manage/when';
 import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
 import { IntegrationCards } from './IntegrationCards';
 import { PasswordCell } from './PasswordCell';
 import { SortableBody, SortableRow } from './SortableRows';
 
-export interface ManageClient {
-  id: string;
-  code: string;
-  name: string;
-  type: string;
-  newOld: 'New' | 'Old';
-  onboarding: string;
-  portalEmail: string;
-  sheetUrl: string;
-  driveUrl: string;
-}
-export interface ManageTask {
-  id: string;
-  code: string;
-  phaseSeq: number;
-  title: string;
-  owner: string;
-  when: string;
-  start: number;
-  end: number;
-  visible: boolean;
-}
-export interface ManagePhase {
-  seq: number;
-  code: string;
-  name: string;
-}
-export interface ManageMember {
-  id: string;
-  name: string;
-  short: string;
-  function: string;
-  email: string;
-  isAdmin: boolean;
-  isLead: boolean;
-  color: string | null;
-}
+export type { ManageClient, ManageMember, ManagePhase, ManageTask } from '@/lib/manage/types';
 
 type Tab = 'clients' | 'tasks' | 'team';
+type Row = { id: string };
 
 interface ManageViewProps {
   tab: Tab;
   clients: ManageClient[];
+  archivedClients: ManageClient[];
   tasks: ManageTask[];
+  archivedTasks: ManageTask[];
   phases: ManagePhase[];
   team: ManageMember[];
+  inactiveTeam: ManageMember[];
   assignments: Array<{ clientId: string; userId: string }>;
   integrations: IntegrationSummary[];
 }
 
-/** Manage (spec 3.9): Clients, Tasks and Team, every cell editable in place, drag to reorder, "+" to insert. */
+type Confirm =
+  | { kind: 'client'; row: ManageClient }
+  | { kind: 'task'; row: ManageTask }
+  | { kind: 'member'; row: ManageMember };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Manage (spec 3.9): Clients, Tasks and Team, every cell editable in place,
+ * drag to reorder, "+" to insert. QA round 1: rows appear as soon as the
+ * server answers (no reload), each cell saves through a per-field queue so
+ * quick edits land in order, a rejected value reverts with the reason under
+ * the cell, and archive or deactivate asks first and can be undone.
+ */
 export function ManageView(props: ManageViewProps) {
   const router = useRouter();
   const { toast } = useToast();
+  const serial = useSerialMutations();
   const [tab, setTab] = useState<Tab>(props.tab);
   const [clients, setClients] = useState(props.clients);
+  const [archivedClients, setArchivedClients] = useState(props.archivedClients);
   const [tasks, setTasks] = useState(props.tasks);
+  const [archivedTasks, setArchivedTasks] = useState(props.archivedTasks);
+  const [phases, setPhases] = useState(props.phases);
   const [team, setTeam] = useState(props.team);
+  const [inactiveTeam, setInactiveTeam] = useState(props.inactiveTeam);
   const [assignments, setAssignments] = useState(props.assignments);
   const [phaseSeq, setPhaseSeq] = useState(props.phases[0]?.seq ?? 1);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [projectsFor, setProjectsFor] = useState<{ id: string; short: string } | null>(null);
-  const [newMember, setNewMember] = useState<{ afterId: string | null } | null>(null);
-  const [firstTaskOpen, setFirstTaskOpen] = useState(false);
+  const [clientModal, setClientModal] = useState<{ afterId: string | null } | null>(null);
+  const [memberModal, setMemberModal] = useState<{ afterId: string | null } | null>(null);
+  const [phaseModal, setPhaseModal] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [revs, setRevs] = useState<Record<string, number>>({});
+  const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
 
-  useEffect(() => setClients(props.clients), [props.clients]);
-  useEffect(() => setTasks(props.tasks), [props.tasks]);
-  useEffect(() => setTeam(props.team), [props.team]);
+  // Last values the server confirmed, per row: a rejected edit reverts to these.
+  const confirmed = useRef(new Map<string, Row>());
+  const remember = useCallback((rows: Row[]) => {
+    for (const r of rows) confirmed.current.set(r.id, r);
+  }, []);
+
+  // Server data (after a Realtime refresh) replaces local rows, unless one of our own saves is still running.
+  const { isPending } = serial;
+  const busy = useCallback(() => isPending(''), [isPending]);
+  useEffect(() => {
+    remember([...props.clients, ...props.archivedClients]);
+    if (!busy()) {
+      setClients(props.clients);
+      setArchivedClients(props.archivedClients);
+    }
+  }, [props.clients, props.archivedClients, remember, busy]);
+  useEffect(() => {
+    remember([...props.tasks, ...props.archivedTasks]);
+    if (!busy()) {
+      setTasks(props.tasks);
+      setArchivedTasks(props.archivedTasks);
+      setPhases(props.phases);
+    }
+  }, [props.tasks, props.archivedTasks, props.phases, remember, busy]);
+  useEffect(() => {
+    remember([...props.team, ...props.inactiveTeam]);
+    if (!busy()) {
+      setTeam(props.team);
+      setInactiveTeam(props.inactiveTeam);
+    }
+  }, [props.team, props.inactiveTeam, remember, busy]);
   useEffect(() => setAssignments(props.assignments), [props.assignments]);
 
   // Other people's changes arrive by Realtime; the server re-renders the lists.
@@ -137,16 +166,77 @@ export function ManageView(props: ManageViewProps) {
     }
   }, [focusId, clients, tasks, team]);
 
-  async function save<T>(fn: () => Promise<ActionResult<T>>, success?: string): Promise<T | null> {
-    const res = await fn();
-    if (!res.ok) {
-      toast(res.fieldErrors ? (Object.values(res.fieldErrors)[0] ?? res.error) : res.error, { tone: 'error', duration: 6000 });
-      router.refresh();
-      return null;
+  const setCellError = useCallback((key: string, msg: string | null) => {
+    setCellErrors((all) => {
+      if (!msg && !(key in all)) return all;
+      const next = { ...all };
+      if (msg) next[key] = msg;
+      else delete next[key];
+      return next;
+    });
+  }, []);
+
+  /**
+   * One cell edit: show it at once, save it through the per-field queue, then
+   * take the stored row (fields with a newer save still running keep their
+   * local value). On rejection the field goes back to the stored value and
+   * the reason shows under the cell and in a toast.
+   */
+  async function mutateRow<R extends Row>(opts: {
+    kind: 'client' | 'task' | 'member';
+    row: R;
+    field: keyof R & string;
+    patch: Partial<R>;
+    setRows: Dispatch<SetStateAction<R[]>>;
+    call: () => Promise<ActionResult<R>>;
+    success?: (saved: R) => string;
+  }) {
+    const { kind, row, field, patch, setRows, call } = opts;
+    const key = `${kind}:${row.id}:${field}`;
+    setRows((rs) => rs.map((x) => (x.id === row.id ? { ...x, ...patch } : x)));
+    setCellError(key, null);
+    const out = await serial.run(key, call);
+    if (out.kind === 'superseded') return;
+    if (out.kind === 'ok') {
+      remember([out.data]);
+      setRows((rs) =>
+        rs.map((x) => {
+          if (x.id !== row.id) return x;
+          const merged = { ...x };
+          for (const k of Object.keys(out.data) as Array<keyof R & string>) {
+            if (!serial.isPending(`${kind}:${row.id}:${k}`)) merged[k] = out.data[k];
+          }
+          return merged;
+        }),
+      );
+      if (opts.success) toast(opts.success(out.data));
+      return;
     }
-    if (success) toast(success);
-    return res.data;
+    const truth = confirmed.current.get(row.id) as R | undefined;
+    if (truth) {
+      setRows((rs) =>
+        rs.map((x) => {
+          if (x.id !== row.id) return x;
+          const back = { ...x };
+          for (const k of Object.keys(patch) as Array<keyof R>) back[k] = truth[k];
+          return back;
+        }),
+      );
+    }
+    setRevs((r) => ({ ...r, [row.id]: (r[row.id] ?? 0) + 1 }));
+    const msg = out.fieldErrors ? (Object.values(out.fieldErrors)[0] ?? out.error) : out.error;
+    setCellError(key, msg);
+    toast(msg, { tone: 'error', duration: 6000 });
   }
+
+  /** A value rejected before it reaches the server: revert the cell and say why. */
+  function rejectLocally(kind: string, id: string, field: string, msg: string) {
+    setRevs((r) => ({ ...r, [id]: (r[id] ?? 0) + 1 }));
+    setCellError(`${kind}:${id}:${field}`, msg);
+  }
+
+  const errOf = (kind: string, id: string, field: string) => cellErrors[`${kind}:${id}:${field}`];
+  const revOf = (id: string) => revs[id] ?? 0;
 
   // ---------------------------------------------------------------- clients
   const assignedTo = useMemo(() => {
@@ -155,73 +245,114 @@ export function ManageView(props: ManageViewProps) {
     return m;
   }, [assignments]);
   const projectsOf = useCallback((userId: string) => assignments.filter((a) => a.userId === userId).map((a) => a.clientId), [assignments]);
+  const clientLabel = (c: ManageClient) => `${c.code} ${c.name}`;
 
-  function editClient(c: ManageClient, field: keyof ManageClient, value: string) {
+  const CLIENT_DB = {
+    name: 'name',
+    type: 'client_type',
+    newOld: 'status_new_old',
+    onboarding: 'onboarding_date',
+    portalEmail: 'portal_email',
+    sheetUrl: 'sheet_url',
+    driveUrl: 'drive_url',
+  } as const;
+
+  function editClient(c: ManageClient, field: keyof typeof CLIENT_DB, raw: string) {
+    const value = raw.trim();
     if (c[field] === value) return;
-    setClients((cs) => cs.map((x) => (x.id === c.id ? { ...x, [field]: value } : x)));
-    const map = {
-      name: 'name',
-      type: 'client_type',
-      newOld: 'status_new_old',
-      onboarding: 'onboarding_date',
-      portalEmail: 'portal_email',
-      sheetUrl: 'sheet_url',
-      driveUrl: 'drive_url',
-    } as const;
-    const f = map[field as keyof typeof map];
-    void save(
-      () => updateClientField({ id: c.id, field: f, value } as Parameters<typeof updateClientField>[0]),
-      field === 'onboarding'
-        ? `Saved · ${c.name} windows recomputed in the Tracker and Weekly tables`
-        : `Saved · ${c.name} updated in Tracker, Weekly tables and Portal`,
-    );
+    if (field === 'name') {
+      if (!value) return rejectLocally('client', c.id, field, 'Name the client.');
+      const twin = clients.find((x) => x.id !== c.id && sameName(x.name, value));
+      if (twin) return rejectLocally('client', c.id, field, `${twin.code} is already called ${twin.name}.`);
+    }
+    if (field === 'portalEmail' && value && !EMAIL_RE.test(value)) {
+      return rejectLocally('client', c.id, field, 'Enter a valid email address.');
+    }
+    void mutateRow({
+      kind: 'client',
+      row: c,
+      field,
+      patch: { [field]: value } as Partial<ManageClient>,
+      setRows: setClients,
+      call: () => updateClientField({ id: c.id, field: CLIENT_DB[field], value } as Parameters<typeof updateClientField>[0]),
+      success: (saved) =>
+        field === 'onboarding' ? `${clientLabel(saved)} saved · dates recomputed in the Tracker` : `${clientLabel(saved)} saved`,
+    });
   }
 
-  async function addClient(afterId: string | null) {
-    const res = await save(() => insertClientBelow({ afterId }));
-    if (!res) return;
-    toast(`${res.code} added · now in the Tracker at the same position`);
-    setHighlight(res.id);
-    setFocusId(res.id);
-    router.refresh();
+  function placeAfter<R extends Row>(rows: R[], afterId: string | null, row: R): R[] {
+    const i = afterId ? rows.findIndex((r) => r.id === afterId) : -1;
+    return i < 0 ? [...rows, row] : [...rows.slice(0, i + 1), row, ...rows.slice(i + 1)];
   }
 
   async function toggleAssign(userId: string, clientId: string, on: boolean) {
     setAssignments((as) => (on ? [...as, { clientId, userId }] : as.filter((a) => !(a.clientId === clientId && a.userId === userId))));
-    const who = team.find((m) => m.id === userId)?.short ?? '';
-    const c = clients.find((x) => x.id === clientId)?.name ?? '';
-    await save(
-      () => setAssignment({ userId, clientId, assigned: on }),
-      on ? `${c} assigned to ${who} · added to their weekly table` : `${c} removed from ${who}`,
-    );
+    const who = team.find((m) => m.id === userId)?.name ?? 'Member';
+    const c = clients.find((x) => x.id === clientId)?.name ?? 'Client';
+    const out = await serial.run(`assign:${clientId}:${userId}`, () => setAssignment({ userId, clientId, assigned: on }));
+    if (out.kind === 'superseded') return;
+    if (out.kind === 'error') {
+      setAssignments((as) => (on ? as.filter((a) => !(a.clientId === clientId && a.userId === userId)) : [...as, { clientId, userId }]));
+      toast(out.error, { tone: 'error', duration: 6000 });
+      return;
+    }
+    toast(on ? `${c} assigned to ${who}` : `${c} removed from ${who}`);
   }
 
   // ---------------------------------------------------------------- tasks
   const phaseTasks = useMemo(() => tasks.filter((t) => t.phaseSeq === phaseSeq), [tasks, phaseSeq]);
+  useEffect(() => {
+    if (phases.length && !phases.some((p) => p.seq === phaseSeq)) setPhaseSeq(phases[0]!.seq);
+  }, [phases, phaseSeq]);
+  const ownerChoices = useMemo(() => team.map((m) => m.short), [team]);
 
-  function editTask(t: ManageTask, field: 'title' | 'owner' | 'when' | 'start' | 'end' | 'visible', value: string | number | boolean) {
+  function editTask(t: ManageTask, field: 'title' | 'owner' | 'when' | 'start' | 'end' | 'visible' | 'phaseSeq', value: string | number | boolean) {
     if (t[field] === value) return;
-    setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, [field]: value } : x)));
+    if (field === 'title' && !String(value).trim()) return rejectLocally('task', t.id, field, 'Name the task.');
+    if (field === 'start' || field === 'end') {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0) return rejectLocally('task', t.id, field, 'Use a whole number of days, 0 or more.');
+      const start = field === 'start' ? n : t.start;
+      const end = field === 'end' ? n : t.end;
+      if (end < start) return rejectLocally('task', t.id, field, `End day (${end}) must be on or after the start day (${start}).`);
+    }
     const input =
       field === 'title'
-        ? { id: t.id, field: 'title' as const, value: String(value) }
+        ? { id: t.id, field: 'title' as const, value: String(value).trim() }
         : field === 'owner'
           ? { id: t.id, field: 'owner_label' as const, value: String(value) }
           : field === 'when'
             ? { id: t.id, field: 'when_rule' as const, value: String(value) }
             : field === 'visible'
               ? { id: t.id, field: 'client_visible' as const, value: Boolean(value) }
-              : { id: t.id, field: field === 'start' ? ('offset_days' as const) : ('offset_end_days' as const), value: Number(value) };
-    void save(() => updateTaskField(input), `Saved · ${t.code} updated in the Tracker and Weekly tables`);
+              : field === 'phaseSeq'
+                ? { id: t.id, field: 'phase_seq' as const, value: Number(value) }
+                : { id: t.id, field: field === 'start' ? ('offset_days' as const) : ('offset_end_days' as const), value: Number(value) };
+    void mutateRow({
+      kind: 'task',
+      row: t,
+      field,
+      patch: { [field]: value } as Partial<ManageTask>,
+      setRows: setTasks,
+      call: () => updateTaskField(input),
+      success: (saved) =>
+        field === 'phaseSeq'
+          ? `${saved.code} moved to ${phases.find((p) => p.seq === saved.phaseSeq)?.code ?? 'another phase'}`
+          : `${saved.code} ${saved.title} saved`,
+    });
   }
 
   async function addTask(afterId: string) {
-    const res = await save(() => insertTaskBelow({ afterId }));
-    if (!res) return;
-    toast(`${res.code} added · new column in the Tracker for all ${clients.length} clients`);
-    setHighlight(res.id);
-    setFocusId(res.id);
-    router.refresh();
+    if (adding) return;
+    setAdding(true);
+    const res = await insertTaskBelow({ afterId });
+    setAdding(false);
+    if (!res.ok) return toast(res.error, { tone: 'error', duration: 6000 });
+    remember([res.data]);
+    setTasks((ts) => placeAfter(ts, afterId, res.data));
+    toast(`${res.data.code} added · a Tracker cell for each of ${plural(clients.length, 'client')}`);
+    setHighlight(res.data.id);
+    setFocusId(res.data.id);
   }
 
   // ---------------------------------------------------------------- reorder
@@ -244,18 +375,31 @@ export function ManageView(props: ManageViewProps) {
       if (over && self && over.phaseSeq !== self.phaseSeq) moved = { id: movedId, phaseSeq: over.phaseSeq };
     }
     setHighlight(movedId);
-    void save(
-      () => reorderRows({ kind, ids: allIds, moved }),
-      kind === 'team' ? 'Order saved · Weekly tables tabs follow it' : 'Order saved · the Tracker shows it now',
-    );
+    void serial.run(`reorder:${kind}`, () => reorderRows({ kind, ids: allIds, moved })).then((out) => {
+      if (out.kind === 'ok') toast(kind === 'team' ? 'Order saved · weekly table tabs follow it' : 'Order saved · the Tracker shows it now');
+      if (out.kind === 'error') {
+        toast(out.error, { tone: 'error', duration: 6000 });
+        router.refresh();
+      }
+    });
   }
 
   // ---------------------------------------------------------------- team
-  function editMember(m: ManageMember, field: 'name' | 'function' | 'email', value: string) {
+  function editMember(m: ManageMember, field: 'name' | 'function' | 'email', raw: string) {
+    const value = raw.trim();
     if (m[field] === value) return;
-    setTeam((ms) => ms.map((x) => (x.id === m.id ? { ...x, [field]: value } : x)));
+    if (field === 'name' && !value) return rejectLocally('member', m.id, field, 'Enter a name.');
+    if (field === 'email' && !EMAIL_RE.test(value)) return rejectLocally('member', m.id, field, 'Enter a valid email address.');
     const f = field === 'email' ? ('work_email' as const) : field;
-    void save(() => updateMemberField({ id: m.id, field: f, value }), 'Saved · team member updated everywhere');
+    void mutateRow({
+      kind: 'member',
+      row: m,
+      field,
+      patch: { [field]: value } as Partial<ManageMember>,
+      setRows: setTeam,
+      call: () => updateMemberField({ id: m.id, field: f, value }),
+      success: (saved) => `${saved.name} saved`,
+    });
   }
 
   function flag(m: ManageMember, field: 'isLead' | 'isAdmin', value: boolean) {
@@ -263,24 +407,91 @@ export function ManageView(props: ManageViewProps) {
       toast('Cadence needs at least one Admin. Make someone else Admin first.', { tone: 'error' });
       return;
     }
-    setTeam((ms) => ms.map((x) => (x.id === m.id ? { ...x, [field]: value } : x)));
-    void save(
-      () => updateMemberField({ id: m.id, field: field === 'isLead' ? 'is_lead' : 'is_admin', value }),
-      field === 'isAdmin'
-        ? value
-          ? `${m.short} is now an Admin`
-          : `${m.short} is no longer an Admin`
-        : value
-          ? `${m.short} is now a lead`
-          : 'Lead removed',
-    ).then(() => router.refresh());
+    void mutateRow({
+      kind: 'member',
+      row: m,
+      field,
+      patch: { [field]: value } as Partial<ManageMember>,
+      setRows: setTeam,
+      call: () => updateMemberField({ id: m.id, field: field === 'isLead' ? 'is_lead' : 'is_admin', value }),
+      success: (saved) =>
+        field === 'isAdmin'
+          ? saved.isAdmin
+            ? `${saved.name} is now an Admin`
+            : `${saved.name} is no longer an Admin`
+          : saved.isLead
+            ? `${saved.name} is now a Lead`
+            : `${saved.name} is no longer a Lead`,
+    });
+  }
+
+  // ---------------------------------------------------------------- archive, restore, deactivate
+  async function setClientArchived(c: ManageClient, archived: boolean): Promise<boolean> {
+    const res = await archiveClient({ id: c.id, archived });
+    if (!res.ok) {
+      toast(res.error, { tone: 'error', duration: 6000 });
+      return false;
+    }
+    if (archived) {
+      setClients((cs) => cs.filter((x) => x.id !== c.id));
+      setArchivedClients((cs) => [res.data, ...cs.filter((x) => x.id !== c.id)]);
+      toast(`${clientLabel(c)} archived`, { action: { label: 'Undo', onClick: () => void setClientArchived(res.data, false) }, duration: 8000 });
+    } else {
+      setArchivedClients((cs) => cs.filter((x) => x.id !== c.id));
+      setClients((cs) => [...cs.filter((x) => x.id !== c.id), res.data]);
+      toast(`${clientLabel(c)} restored`);
+      router.refresh();
+    }
+    return true;
+  }
+
+  async function setTaskArchived(t: ManageTask, archived: boolean): Promise<boolean> {
+    const res = await archiveTask({ id: t.id, archived });
+    if (!res.ok) {
+      toast(res.error, { tone: 'error', duration: 6000 });
+      return false;
+    }
+    if (archived) {
+      setTasks((ts) => ts.filter((x) => x.id !== t.id));
+      setArchivedTasks((ts) => [res.data, ...ts.filter((x) => x.id !== t.id)]);
+      toast(`${t.code} ${t.title} archived`, { action: { label: 'Undo', onClick: () => void setTaskArchived(res.data, false) }, duration: 8000 });
+    } else {
+      setArchivedTasks((ts) => ts.filter((x) => x.id !== t.id));
+      setTasks((ts) => [...ts.filter((x) => x.id !== t.id), res.data]);
+      if (!phases.some((p) => p.seq === res.data.phaseSeq)) router.refresh();
+      toast(`${t.code} ${t.title} restored`);
+    }
+    return true;
+  }
+
+  async function setMemberActiveState(m: ManageMember, active: boolean): Promise<boolean> {
+    const res = await setMemberActive({ id: m.id, active });
+    if (!res.ok) {
+      toast(res.error, { tone: 'error', duration: 6000 });
+      return false;
+    }
+    if (!active) {
+      setTeam((ms) => ms.filter((x) => x.id !== m.id));
+      setInactiveTeam((ms) => [res.data, ...ms.filter((x) => x.id !== m.id)]);
+      toast(`${m.name} deactivated`, { action: { label: 'Undo', onClick: () => void setMemberActiveState(res.data, true) }, duration: 8000 });
+    } else {
+      setInactiveTeam((ms) => ms.filter((x) => x.id !== m.id));
+      setTeam((ms) => [...ms.filter((x) => x.id !== m.id), res.data]);
+      toast(`${m.name} can sign in again`);
+    }
+    return true;
   }
 
   const counts = { clients: clients.length, tasks: tasks.length, team: team.length };
-  const addLabel =
-    tab === 'tasks' && tasks.length === 0
-      ? 'Add first phase & task'
-      : { clients: '+ Add client', tasks: '+ Add task', team: '+ Add member' }[tab];
+  const noTasks = tasks.length === 0;
+
+  function headerAdd() {
+    if (tab === 'clients') setClientModal({ afterId: null });
+    else if (tab === 'tasks') {
+      const last = phaseTasks.at(-1);
+      if (last) void addTask(last.id);
+    } else setMemberModal({ afterId: team.at(-1)?.id ?? null });
+  }
 
   return (
     <>
@@ -290,25 +501,15 @@ export function ManageView(props: ManageViewProps) {
           <p className="page-sub">Only Admins can edit · every change is logged</p>
         </div>
         <div className="flex-1" />
-        <Button
-          variant="primary"
-          onClick={() => {
-            if (tab === 'clients') void addClient(null);
-            else if (tab === 'tasks') {
-              if (tasks.length === 0) setFirstTaskOpen(true);
-              else {
-                const last = phaseTasks.at(-1);
-                if (last) void addTask(last.id);
-              }
-            } else setNewMember({ afterId: team.at(-1)?.id ?? null });
-          }}
-        >
-          {addLabel}
-        </Button>
+        {tab === 'tasks' && noTasks ? null : (
+          <Button variant="primary" onClick={headerAdd} disabled={adding || (tab === 'tasks' && phaseTasks.length === 0)} aria-busy={adding || undefined}>
+            {adding ? 'Adding' : { clients: '+ Add client', tasks: '+ Add task', team: '+ Add member' }[tab]}
+          </Button>
+        )}
       </div>
       <div className="info mb-3">
         <span>
-          {tab === 'tasks' && tasks.length === 0 ? (
+          {tab === 'tasks' && noTasks ? (
             'Start with a phase and its first task. After that, edit any cell in place, hover a row to insert below it, and drag the handle to reorder.'
           ) : (
             <>
@@ -333,229 +534,307 @@ export function ManageView(props: ManageViewProps) {
       />
 
       {tab === 'clients' ? (
-        <div className="tbl-wrap">
-          <table className="tbl" id="mClients">
-            <thead>
-              <tr>
-                <th className="dhh" aria-label="Reorder" />
-                <th style={{ width: 80 }}>Client ID</th>
-                <th>Client name</th>
-                <th style={{ width: 140 }}>Onboarding</th>
-                <th style={{ width: 92 }}>New / Old</th>
-                <th style={{ width: 132 }}>Client type</th>
-                <th style={{ width: 190 }}>Portal email</th>
-                <th style={{ width: 300 }}>Assigned team</th>
-              </tr>
-            </thead>
-            <SortableBody ids={clients.map((c) => c.id)} onReorder={(ids, moved, over) => reorder('clients', ids, moved, over)}>
-              {clients.map((c) => {
-                const on = assignedTo.get(c.id) ?? [];
-                const members = team.filter((m) => !m.isAdmin);
-                return (
-                  <SortableRow
-                    key={c.id}
-                    id={c.id}
-                    name={`${c.code} ${c.name}`}
-                    highlight={highlight === c.id}
-                    onInsert={() => void addClient(c.id)}
-                  >
-                    <td className="font-semibold">{c.code}</td>
-                    <td>
-                      <TextCell value={c.name} label={`Name of ${c.code}`} onSave={(v) => editClient(c, 'name', v)} />
+        <>
+          <div className="tbl-wrap">
+            <table className="tbl mtbl" id="mClients" style={{ minWidth: 1180 }}>
+              <thead>
+                <tr>
+                  <th className="dhh" aria-label="Reorder" />
+                  <th style={{ width: 84 }}>Client ID</th>
+                  <th style={{ minWidth: 200 }}>Client name</th>
+                  <th style={{ width: 140 }}>Onboarding</th>
+                  <th style={{ width: 92 }}>New / Old</th>
+                  <th style={{ width: 132 }}>Client type</th>
+                  <th style={{ width: 220 }}>Portal email</th>
+                  <th style={{ minWidth: 260 }}>Assigned team</th>
+                  <th style={{ width: 48 }} aria-label="Actions" />
+                </tr>
+              </thead>
+              {clients.length === 0 ? (
+                <tbody>
+                  <tr>
+                    <td colSpan={9} className="tbl-empty">
+                      No clients yet. Use Add client to create the first one; it gets a Tracker row and a portal.
                     </td>
-                    <td>
-                      <input
-                        key={c.onboarding}
-                        type="date"
-                        className="cellin"
-                        defaultValue={c.onboarding}
-                        aria-label={`Onboarding date of ${c.name}`}
-                        onBlur={(e) => e.target.value && editClient(c, 'onboarding', e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <SelectCell
-                        value={c.newOld}
-                        options={['New', 'Old']}
-                        label={`New or old, ${c.name}`}
-                        onChange={(v) => editClient(c, 'newOld', v)}
-                      />
-                    </td>
-                    <td>
-                      <SelectCell
-                        value={c.type}
-                        options={CLIENT_TYPES}
-                        label={`Client type of ${c.name}`}
-                        onChange={(v) => editClient(c, 'type', v)}
-                      />
-                    </td>
-                    <td>
-                      <TextCell
-                        value={c.portalEmail}
-                        label={`Portal email of ${c.name}`}
-                        placeholder="owner@client.com"
-                        onSave={(v) => editClient(c, 'portalEmail', v)}
-                      />
-                    </td>
-                    <td>
-                      <div className="achips">
-                        {members
-                          .filter((m) => on.includes(m.id))
-                          .map((m) => (
-                            <span key={m.id} className="achip">
-                              {m.short}
-                              <button
-                                type="button"
-                                aria-label={`Remove ${m.short} from ${c.name}`}
-                                title="Remove"
-                                onClick={() => void toggleAssign(m.id, c.id, false)}
+                  </tr>
+                </tbody>
+              ) : (
+                <SortableBody ids={clients.map((c) => c.id)} onReorder={(ids, moved, over) => reorder('clients', ids, moved, over)}>
+                  {clients.map((c) => {
+                    const on = assignedTo.get(c.id) ?? [];
+                    const members = team.filter((m) => !m.isAdmin);
+                    const assigned = members.filter((m) => on.includes(m.id));
+                    const free = members.filter((m) => !on.includes(m.id));
+                    return (
+                      <SortableRow
+                        key={c.id}
+                        id={c.id}
+                        name={clientLabel(c)}
+                        highlight={highlight === c.id}
+                        onInsert={() => setClientModal({ afterId: c.id })}
+                      >
+                        <td className="font-semibold whitespace-nowrap">{c.code}</td>
+                        <td>
+                          <TextCell
+                            value={c.name}
+                            rev={revOf(c.id)}
+                            label={`Name of ${c.code}`}
+                            maxLength={LIMITS.clientName}
+                            error={errOf('client', c.id, 'name')}
+                            onSave={(v) => editClient(c, 'name', v)}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            key={`${c.onboarding}|${revOf(c.id)}`}
+                            type="date"
+                            className="cellin"
+                            defaultValue={c.onboarding}
+                            aria-label={`Onboarding date of ${c.name}`}
+                            onBlur={(e) => e.target.value && editClient(c, 'onboarding', e.target.value)}
+                          />
+                        </td>
+                        <td>
+                          <SelectCell
+                            value={c.newOld}
+                            options={['New', 'Old']}
+                            label={`New or old, ${c.name}`}
+                            onChange={(v) => editClient(c, 'newOld', v)}
+                          />
+                        </td>
+                        <td>
+                          <SelectCell
+                            value={c.type}
+                            options={CLIENT_TYPES}
+                            label={`Client type of ${c.name}`}
+                            onChange={(v) => editClient(c, 'type', v)}
+                          />
+                        </td>
+                        <td>
+                          <TextCell
+                            value={c.portalEmail}
+                            rev={revOf(c.id)}
+                            type="email"
+                            label={`Portal email of ${c.name}`}
+                            placeholder="owner@client.com"
+                            maxLength={LIMITS.email}
+                            error={errOf('client', c.id, 'portalEmail')}
+                            onSave={(v) => editClient(c, 'portalEmail', v)}
+                          />
+                        </td>
+                        <td>
+                          <div className="achips">
+                            {assigned.map((m) => (
+                              <span key={m.id} className="achip" title={m.function ? `${m.name} · ${m.function}` : m.name}>
+                                {m.name}
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${m.name} from ${c.name}`}
+                                  title="Remove"
+                                  onClick={() => void toggleAssign(m.id, c.id, false)}
+                                >
+                                  <X size={11} aria-hidden="true" />
+                                </button>
+                              </span>
+                            ))}
+                            {free.length ? (
+                              <select
+                                className="asel"
+                                value=""
+                                aria-label={`Assign a member to ${c.name}`}
+                                onChange={(e) => e.target.value && void toggleAssign(e.target.value, c.id, true)}
                               >
-                                <X size={11} aria-hidden="true" />
-                              </button>
-                            </span>
-                          ))}
-                        {members.some((m) => !on.includes(m.id)) ? (
-                          <select
-                            className="asel"
-                            value=""
-                            aria-label={`Assign a member to ${c.name}`}
-                            onChange={(e) => e.target.value && void toggleAssign(e.target.value, c.id, true)}
-                          >
-                            <option value="">+ Assign member</option>
-                            {members
-                              .filter((m) => !on.includes(m.id))
-                              .map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.short}
-                                </option>
-                              ))}
-                          </select>
-                        ) : null}
-                      </div>
-                    </td>
-                  </SortableRow>
-                );
-              })}
-            </SortableBody>
-          </table>
-        </div>
+                                <option value="">+ Assign</option>
+                                {free.map((m) => (
+                                  <option key={m.id} value={m.id}>
+                                    {m.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : assigned.length === 0 ? (
+                              <span className="text-[11.5px] text-muted">Add a team member first</span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="text-center">
+                          <IconButton label={`Archive ${c.name}`} icon={<Archive size={14} />} onClick={() => setConfirm({ kind: 'client', row: c })} />
+                        </td>
+                      </SortableRow>
+                    );
+                  })}
+                </SortableBody>
+              )}
+            </table>
+          </div>
+          <ArchivedList
+            title="Archived clients"
+            rows={archivedClients.map((c) => ({ id: c.id, label: clientLabel(c), restore: () => setClientArchived(c, false) }))}
+          />
+        </>
       ) : null}
 
-      {tab === 'tasks' && tasks.length === 0 ? (
+      {tab === 'tasks' && noTasks ? (
         <div className="empty">
           <p className="m-0">
             No phases or tasks yet. Add a phase code, a phase name and the first task. Each client then gets a Tracker cell for it.
           </p>
-          <Button variant="primary" className="mt-3" onClick={() => setFirstTaskOpen(true)}>
+          <Button variant="primary" className="mt-3" onClick={() => setPhaseModal(true)}>
             Add first phase & task
           </Button>
         </div>
       ) : null}
 
-      {tab === 'tasks' && tasks.length > 0 ? (
+      {tab === 'tasks' && !noTasks ? (
         <>
           <div className="toolbar">
             <Segmented
               label="Phase"
               value={String(phaseSeq)}
               onChange={(v) => setPhaseSeq(Number(v))}
-              options={props.phases.map((p) => ({
+              options={phases.map((p) => ({
                 value: String(p.seq),
                 label: p.code,
                 count: tasks.filter((t) => t.phaseSeq === p.seq).length,
                 title: `${p.code} · ${p.name}`,
               }))}
             />
+            <Button size="sm" className="ml-auto" onClick={() => setPhaseModal(true)}>
+              + Add phase
+            </Button>
           </div>
           <div className="tbl-wrap">
-            <table className="tbl" id="mTasks">
+            <table className="tbl mtbl" id="mTasks" style={{ minWidth: 1180 }}>
               <thead>
                 <tr>
                   <th className="dhh" aria-label="Reorder" />
                   <th style={{ width: 40 }}>#</th>
                   <th style={{ width: 92 }}>Key</th>
-                  <th>Task</th>
-                  <th style={{ width: 170 }}>Owner</th>
+                  <th style={{ minWidth: 220 }}>Task</th>
+                  <th style={{ width: 210 }}>Owner</th>
                   <th style={{ width: 150 }}>When</th>
-                  <th style={{ width: 70 }}>Start</th>
-                  <th style={{ width: 70 }}>End</th>
-                  <th style={{ width: 170 }}>Phase</th>
+                  <th style={{ width: 76 }} title="Days after onboarding. 0 is the onboarding day.">
+                    Start
+                  </th>
+                  <th style={{ width: 76 }} title="Days after onboarding. On or after Start.">
+                    End
+                  </th>
+                  <th style={{ width: 180 }}>Phase</th>
                   <th style={{ width: 70 }}>Portal</th>
+                  <th style={{ width: 48 }} aria-label="Actions" />
                 </tr>
               </thead>
-              <SortableBody ids={phaseTasks.map((t) => t.id)} onReorder={(ids, moved, over) => reorder('tasks', ids, moved, over)}>
-                {phaseTasks.map((t, i) => (
-                  <SortableRow
-                    key={t.id}
-                    id={t.id}
-                    name={`${t.code} ${t.title}`}
-                    highlight={highlight === t.id}
-                    onInsert={() => void addTask(t.id)}
-                  >
-                    <td className="text-muted">{i + 1}</td>
-                    <td className="whitespace-nowrap font-semibold">{t.code}</td>
-                    <td>
-                      <TextCell value={t.title} label={`Title of ${t.code}`} onSave={(v) => editTask(t, 'title', v)} />
+              {phaseTasks.length === 0 ? (
+                <tbody>
+                  <tr>
+                    <td colSpan={11} className="tbl-empty">
+                      No tasks in this phase.
                     </td>
-                    <td>
-                      <TextCell value={t.owner} label={`Owner of ${t.code}`} onSave={(v) => editTask(t, 'owner', v)} />
-                    </td>
-                    <td>
-                      <TextCell value={t.when} label={`When for ${t.code}`} onSave={(v) => editTask(t, 'when', v)} />
-                    </td>
-                    <td>
-                      <NumberCell value={t.start} label={`Start day of ${t.code}`} onSave={(v) => editTask(t, 'start', v)} />
-                    </td>
-                    <td>
-                      <NumberCell value={t.end} label={`End day of ${t.code}`} onSave={(v) => editTask(t, 'end', v)} />
-                    </td>
-                    <td>
-                      <SelectCell
-                        value={String(t.phaseSeq)}
-                        options={props.phases.map((p) => String(p.seq))}
-                        display={(v) => {
-                          const p = props.phases.find((x) => String(x.seq) === v);
-                          return p ? `${p.code} · ${p.name}` : v;
-                        }}
-                        label={`Phase of ${t.code}`}
-                        onChange={(v) => {
-                          setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, phaseSeq: Number(v) } : x)));
-                          void save(
-                            () => updateTaskField({ id: t.id, field: 'phase_seq', value: Number(v) }),
-                            `${t.code} moved to another phase`,
-                          );
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <Toggle
-                        checked={t.visible}
-                        label={`Show ${t.code} on client portals by default`}
-                        onChange={(v) => editTask(t, 'visible', v)}
-                      />
-                    </td>
-                  </SortableRow>
-                ))}
-              </SortableBody>
+                  </tr>
+                </tbody>
+              ) : (
+                <SortableBody ids={phaseTasks.map((t) => t.id)} onReorder={(ids, moved, over) => reorder('tasks', ids, moved, over)}>
+                  {phaseTasks.map((t, i) => (
+                    <SortableRow
+                      key={t.id}
+                      id={t.id}
+                      name={`${t.code} ${t.title}`}
+                      highlight={highlight === t.id}
+                      onInsert={adding ? undefined : () => void addTask(t.id)}
+                    >
+                      <td className="text-muted">{i + 1}</td>
+                      <td className="whitespace-nowrap font-semibold">{t.code}</td>
+                      <td>
+                        <TextCell
+                          value={t.title}
+                          rev={revOf(t.id)}
+                          label={`Title of ${t.code}`}
+                          maxLength={LIMITS.taskTitle}
+                          error={errOf('task', t.id, 'title')}
+                          onSave={(v) => editTask(t, 'title', v)}
+                        />
+                      </td>
+                      <td>
+                        <OwnerCell
+                          value={t.owner}
+                          choices={ownerChoices}
+                          label={t.code}
+                          error={errOf('task', t.id, 'owner')}
+                          onChange={(v) => editTask(t, 'owner', v)}
+                        />
+                      </td>
+                      <td>
+                        <SelectCell
+                          value={t.when}
+                          options={[...new Set([...whenOptions(t.start, t.end), t.when])]}
+                          label={`When for ${t.code}`}
+                          onChange={(v) => editTask(t, 'when', v)}
+                        />
+                        <CellError msg={errOf('task', t.id, 'when')} />
+                      </td>
+                      <td>
+                        <NumberCell
+                          value={t.start}
+                          rev={revOf(t.id)}
+                          label={`Start day of ${t.code}`}
+                          error={errOf('task', t.id, 'start')}
+                          onSave={(v) => editTask(t, 'start', v)}
+                        />
+                      </td>
+                      <td>
+                        <NumberCell
+                          value={t.end}
+                          rev={revOf(t.id)}
+                          label={`End day of ${t.code}`}
+                          error={errOf('task', t.id, 'end')}
+                          onSave={(v) => editTask(t, 'end', v)}
+                        />
+                      </td>
+                      <td>
+                        <SelectCell
+                          value={String(t.phaseSeq)}
+                          options={phases.map((p) => String(p.seq))}
+                          display={(v) => {
+                            const p = phases.find((x) => String(x.seq) === v);
+                            return p ? `${p.code} · ${p.name}` : v;
+                          }}
+                          label={`Phase of ${t.code}`}
+                          onChange={(v) => editTask(t, 'phaseSeq', Number(v))}
+                        />
+                      </td>
+                      <td>
+                        <Toggle checked={t.visible} label={`Show ${t.code} on client portals by default`} onChange={(v) => editTask(t, 'visible', v)} />
+                      </td>
+                      <td className="text-center">
+                        <IconButton label={`Archive ${t.code}`} icon={<Archive size={14} />} onClick={() => setConfirm({ kind: 'task', row: t })} />
+                      </td>
+                    </SortableRow>
+                  ))}
+                </SortableBody>
+              )}
             </table>
           </div>
+          <ArchivedList
+            title="Archived tasks"
+            rows={archivedTasks.map((t) => ({ id: t.id, label: `${t.code} ${t.title}`, restore: () => setTaskArchived(t, false) }))}
+          />
         </>
       ) : null}
 
       {tab === 'team' ? (
         <>
           <div className="tbl-wrap">
-            <table className="tbl" id="mTeam">
+            <table className="tbl mtbl" id="mTeam" style={{ minWidth: 1240 }}>
               <thead>
                 <tr>
                   <th className="dhh" aria-label="Reorder" />
-                  <th style={{ width: 190 }}>Name</th>
-                  <th style={{ width: 120 }}>Function</th>
-                  <th style={{ width: 200 }}>Work email</th>
-                  <th style={{ width: 250 }}>Login password</th>
-                  <th>Assigned projects</th>
+                  <th style={{ minWidth: 200 }}>Name</th>
+                  <th style={{ width: 150 }}>Function</th>
+                  <th style={{ width: 230 }}>Work email</th>
+                  <th style={{ width: 270 }}>Login password</th>
+                  <th style={{ minWidth: 220 }}>Assigned projects</th>
                   <th style={{ width: 56 }}>Lead</th>
                   <th style={{ width: 60 }}>Admin</th>
+                  <th style={{ width: 48 }} aria-label="Actions" />
                 </tr>
               </thead>
               <SortableBody ids={team.map((m) => m.id)} onReorder={(ids, moved, over) => reorder('team', ids, moved, over)}>
@@ -563,39 +842,51 @@ export function ManageView(props: ManageViewProps) {
                   const projects = projectsOf(m.id);
                   const names = projects.map((id) => clients.find((c) => c.id === id)?.name).filter(Boolean) as string[];
                   return (
-                    <SortableRow
-                      key={m.id}
-                      id={m.id}
-                      name={m.name}
-                      highlight={highlight === m.id}
-                      onInsert={() => setNewMember({ afterId: m.id })}
-                    >
+                    <SortableRow key={m.id} id={m.id} name={m.name} highlight={highlight === m.id} onInsert={() => setMemberModal({ afterId: m.id })}>
                       <td className="font-semibold">
                         <div className="flex items-center gap-2">
                           <Avatar name={m.short} color={m.color} size="sm" />
-                          <TextCell value={m.name} label={`Name of ${m.short}`} onSave={(v) => editMember(m, 'name', v)} />
+                          <TextCell
+                            value={m.name}
+                            rev={revOf(m.id)}
+                            label={`Name of ${m.short}`}
+                            maxLength={LIMITS.memberName}
+                            error={errOf('member', m.id, 'name')}
+                            onSave={(v) => editMember(m, 'name', v)}
+                          />
                         </div>
                       </td>
                       <td>
-                        <TextCell value={m.function} label={`Function of ${m.short}`} onSave={(v) => editMember(m, 'function', v)} />
+                        <TextCell
+                          value={m.function}
+                          rev={revOf(m.id)}
+                          label={`Function of ${m.short}`}
+                          maxLength={LIMITS.memberFunction}
+                          error={errOf('member', m.id, 'function')}
+                          onSave={(v) => editMember(m, 'function', v)}
+                        />
                       </td>
                       <td>
                         <TextCell
                           value={m.email}
+                          rev={revOf(m.id)}
+                          type="email"
                           label={`Work email of ${m.short}`}
-                          placeholder="name@pixelizt.com"
+                          placeholder="name@company.com"
+                          maxLength={LIMITS.email}
+                          error={errOf('member', m.id, 'email')}
                           onSave={(v) => editMember(m, 'email', v)}
                         />
                       </td>
                       <td>
-                        <PasswordCell userId={m.id} name={m.short} />
+                        <PasswordCell userId={m.id} name={m.name} />
                       </td>
                       <td>
                         <div className="flex flex-wrap items-center gap-2">
                           <Button size="sm" onClick={() => setProjectsFor({ id: m.id, short: m.short })}>
-                            {projects.length} projects · View all
+                            {plural(projects.length, 'project')} · View all
                           </Button>
-                          <span className="text-[11.5px] text-muted">
+                          <span className="text-[11.5px] text-muted" title={names.join(', ')}>
                             {m.isAdmin && projects.length === clients.length
                               ? 'All clients (Admin)'
                               : names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2} more` : '')}
@@ -603,10 +894,13 @@ export function ManageView(props: ManageViewProps) {
                         </div>
                       </td>
                       <td>
-                        <Toggle checked={m.isLead} label={`${m.short} is a lead`} onChange={(v) => flag(m, 'isLead', v)} />
+                        <Toggle checked={m.isLead} label={`${m.name} is a Lead`} onChange={(v) => flag(m, 'isLead', v)} />
                       </td>
                       <td>
-                        <Toggle checked={m.isAdmin} label={`${m.short} is an Admin`} onChange={(v) => flag(m, 'isAdmin', v)} />
+                        <Toggle checked={m.isAdmin} label={`${m.name} is an Admin`} onChange={(v) => flag(m, 'isAdmin', v)} />
+                      </td>
+                      <td className="text-center">
+                        <IconButton label={`Deactivate ${m.name}`} icon={<UserX size={14} />} onClick={() => setConfirm({ kind: 'member', row: m })} />
                       </td>
                     </SortableRow>
                   );
@@ -614,38 +908,105 @@ export function ManageView(props: ManageViewProps) {
               </SortableBody>
             </table>
           </div>
+          <ArchivedList
+            title="Deactivated members"
+            restoreLabel="Reactivate"
+            rows={inactiveTeam.map((m) => ({ id: m.id, label: m.name, restore: () => setMemberActiveState(m, true) }))}
+          />
           <IntegrationCards initial={props.integrations} />
         </>
       ) : null}
 
-      <FirstPhaseTaskModal
-        open={firstTaskOpen}
-        owners={[...new Set(team.map((m) => m.short))]}
+      <ConfirmDialog
+        open={confirm !== null}
+        title={
+          confirm?.kind === 'member'
+            ? `Deactivate ${confirm.row.name}?`
+            : confirm?.kind === 'task'
+              ? `Archive ${confirm.row.code}?`
+              : `Archive ${confirm?.row.name ?? 'client'}?`
+        }
+        confirmLabel={confirm?.kind === 'member' ? 'Deactivate' : 'Archive'}
+        busyLabel={confirm?.kind === 'member' ? 'Deactivating' : 'Archiving'}
+        danger
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          if (!confirm) return;
+          if (confirm.kind === 'client') return setClientArchived(confirm.row, true);
+          if (confirm.kind === 'task') return setTaskArchived(confirm.row, true);
+          return setMemberActiveState(confirm.row, false);
+        }}
+      >
+        {confirm?.kind === 'client' ? (
+          <p className="m-0">
+            {clientLabel(confirm.row)} leaves Manage, the Tracker, weekly tables, Client 360 and search, and its portal stops signing in.
+            Nothing is deleted: restore it any time from Archived clients.
+          </p>
+        ) : confirm?.kind === 'task' ? (
+          <p className="m-0">
+            {confirm.row.code} {confirm.row.title} leaves the Tracker, weekly tables and client portals. Its cells and proof links are
+            kept: restore it any time from Archived tasks.
+          </p>
+        ) : confirm?.kind === 'member' ? (
+          <p className="m-0">
+            {confirm.row.name} can no longer sign in and leaves team lists and weekly tables. Their history stays. Reactivate them any
+            time from Deactivated members.
+          </p>
+        ) : null}
+      </ConfirmDialog>
+
+      <PhaseModal
+        open={phaseModal}
+        first={noTasks}
+        defaultCode={`P${phases.length + 1}`}
+        owners={ownerChoices}
         defaultOwner={team.find((m) => m.isAdmin)?.short ?? team[0]?.short ?? ''}
-        onClose={() => setFirstTaskOpen(false)}
+        onClose={() => setPhaseModal(false)}
         onSave={async (input) => {
-          const res = await insertFirstPhaseTask(input);
+          const res = await insertPhase(input);
           if (!res.ok) return res;
-          setFirstTaskOpen(false);
-          setPhaseSeq(res.data.phaseSeq);
+          remember([res.data.task]);
+          setPhases((ps) => [...ps.filter((p) => p.seq !== res.data.phase.seq), res.data.phase].sort((a, b) => a.seq - b.seq));
+          setTasks((ts) => [...ts, res.data.task]);
+          setPhaseModal(false);
+          setPhaseSeq(res.data.phase.seq);
+          setHighlight(res.data.task.id);
+          setFocusId(res.data.task.id);
+          toast(`${res.data.phase.code} added with ${res.data.task.code} · one Tracker cell per client`);
+          return res;
+        }}
+      />
+      <ClientModal
+        open={clientModal !== null}
+        clients={clients}
+        onClose={() => setClientModal(null)}
+        onSave={async (v) => {
+          const afterId = clientModal?.afterId ?? null;
+          const res = await insertClient({ ...v, afterId });
+          if (!res.ok) return res;
+          remember([res.data]);
+          setClients((cs) => placeAfter(cs, afterId, res.data));
+          setClientModal(null);
           setHighlight(res.data.id);
-          setFocusId(res.data.id);
-          toast(`${res.data.code} added in ${input.phaseCode.trim().toUpperCase()} · one Tracker cell per client`);
-          router.refresh();
+          toast(`${clientLabel(res.data)} added · now in the Tracker`);
+          refreshSoon();
           return res;
         }}
       />
       <AssignedProjectsPanel member={projectsFor} onClose={() => setProjectsFor(null)} onChanged={() => router.refresh()} />
       <NewMemberModal
-        open={newMember !== null}
-        onClose={() => setNewMember(null)}
+        open={memberModal !== null}
+        team={[...team, ...inactiveTeam]}
+        onClose={() => setMemberModal(null)}
         onSave={async (v) => {
-          const res = await addTeamMember({ ...v, afterId: newMember?.afterId ?? undefined });
+          const afterId = memberModal?.afterId ?? null;
+          const res = await addTeamMember({ ...v, afterId: afterId ?? undefined });
           if (!res.ok) return res;
-          setNewMember(null);
-          setHighlight(res.data.id);
-          toast(`${v.name} added · weekly table created. Their first password is ready under the eye icon.`);
-          router.refresh();
+          remember([res.data.member]);
+          setTeam((ms) => placeAfter(ms, afterId, res.data.member));
+          setMemberModal(null);
+          setHighlight(res.data.member.id);
+          toast(`${res.data.member.name} added · weekly table created. Their first password is under the eye icon.`);
           return res;
         }}
       />
@@ -653,57 +1014,94 @@ export function ManageView(props: ManageViewProps) {
   );
 }
 
+function CellError({ msg }: { msg?: string }) {
+  return msg ? (
+    <span className="cell-err" role="alert">
+      {msg}
+    </span>
+  ) : null;
+}
+
 function TextCell({
   value,
+  rev,
   label,
   placeholder,
+  maxLength,
+  type = 'text',
+  error,
   onSave,
 }: {
   value: string;
+  rev: number;
   label: string;
   placeholder?: string;
+  maxLength?: number;
+  type?: 'text' | 'email';
+  error?: string;
   onSave: (v: string) => void;
 }) {
   return (
-    <input
-      key={value}
-      className="cellin"
-      defaultValue={value}
-      aria-label={label}
-      placeholder={placeholder}
-      onBlur={(e) => {
-        const v = e.target.value.trim();
-        if (v !== value) onSave(v);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') {
-          e.currentTarget.value = value;
-          e.currentTarget.blur();
-        }
-      }}
-    />
+    <>
+      <input
+        key={`${value}|${rev}`}
+        className="cellin"
+        type={type}
+        defaultValue={value}
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        title={value || undefined}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          if (v !== value) onSave(v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            e.currentTarget.value = value;
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      <CellError msg={error} />
+    </>
   );
 }
 
-function NumberCell({ value, label, onSave }: { value: number; label: string; onSave: (v: number) => void }) {
+function NumberCell({ value, rev, label, error, onSave }: { value: number; rev: number; label: string; error?: string; onSave: (v: number) => void }) {
   return (
-    <input
-      key={value}
-      className="cellin"
-      type="number"
-      min={0}
-      defaultValue={value}
-      aria-label={label}
-      onBlur={(e) => {
-        const v = Number(e.target.value);
-        if (Number.isInteger(v) && v >= 0 && v !== value) onSave(v);
-        else e.target.value = String(value);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-      }}
-    />
+    <>
+      <input
+        key={`${value}|${rev}`}
+        className="cellin"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        step={1}
+        defaultValue={value}
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        onBlur={(e) => {
+          const raw = e.target.value.trim();
+          if (raw === '') {
+            e.target.value = String(value);
+            return;
+          }
+          const v = Number(raw);
+          if (v !== value) onSave(v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            e.currentTarget.value = String(value);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      <CellError msg={error} />
+    </>
   );
 }
 
@@ -731,94 +1129,206 @@ function SelectCell({
   );
 }
 
-function FirstPhaseTaskModal({
+/** Owner: one or more team members, picked from the team (never free text). */
+function OwnerCell({
+  value,
+  choices,
+  label,
+  error,
+  onChange,
+}: {
+  value: string;
+  choices: string[];
+  label: string;
+  error?: string;
+  onChange: (v: string) => void;
+}) {
+  const owners = splitOwners(value);
+  const free = choices.filter((c) => !owners.some((o) => o.toLowerCase() === c.toLowerCase()));
+  return (
+    <>
+      <div className="achips">
+        {owners.map((o) => (
+          <span key={o} className="achip">
+            {o}
+            {owners.length > 1 ? (
+              <button
+                type="button"
+                aria-label={`Remove ${o} as owner of ${label}`}
+                title="Remove"
+                onClick={() => onChange(owners.filter((x) => x !== o).join(' / '))}
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            ) : null}
+          </span>
+        ))}
+        {free.length ? (
+          <select
+            className="asel"
+            value=""
+            aria-label={`Add an owner to ${label}`}
+            onChange={(e) => e.target.value && onChange([...owners, e.target.value].join(' / '))}
+          >
+            <option value="">+ Owner</option>
+            {free.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </div>
+      <CellError msg={error} />
+    </>
+  );
+}
+
+function ArchivedList({
+  title,
+  rows,
+  restoreLabel = 'Restore',
+}: {
+  title: string;
+  rows: Array<{ id: string; label: string; restore: () => Promise<boolean> }>;
+  restoreLabel?: string;
+}) {
+  const [pending, setPending] = useState<string | null>(null);
+  if (rows.length === 0) return null;
+  return (
+    <details className="arch">
+      <summary>
+        {title} ({rows.length})
+      </summary>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span>{r.label}</span>
+            <Button
+              size="sm"
+              disabled={pending !== null}
+              onClick={async () => {
+                setPending(r.id);
+                await r.restore();
+                setPending(null);
+              }}
+            >
+              {pending === r.id ? 'Working' : restoreLabel}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function useFormErrors() {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const field = (k: string): ReactNode =>
+    errors[k] ? (
+      <span className="err" role="alert">
+        {errors[k]}
+      </span>
+    ) : null;
+  return { errors, setErrors, field };
+}
+
+function ClientModal({
   open,
-  owners,
-  defaultOwner,
+  clients,
   onClose,
   onSave,
 }: {
   open: boolean;
-  owners: string[];
-  defaultOwner: string;
+  clients: ManageClient[];
   onClose: () => void;
-  onSave: (v: { phaseCode: string; phaseName: string; title: string; ownerLabel: string }) => Promise<ActionResult<unknown>>;
+  onSave: (v: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] }) => Promise<ActionResult<unknown>>;
 }) {
-  const [code, setCode] = useState('P1');
   const [name, setName] = useState('');
-  const [title, setTitle] = useState('New task');
-  const [owner, setOwner] = useState(defaultOwner);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [onboarding, setOnboarding] = useState('');
+  const [type, setType] = useState<(typeof CLIENT_TYPES)[number]>(CLIENT_TYPES[0]);
   const [busy, setBusy] = useState(false);
+  const { errors, setErrors, field } = useFormErrors();
   useEffect(() => {
     if (!open) return;
-    setCode('P1');
     setName('');
-    setTitle('New task');
-    setOwner(defaultOwner);
+    setOnboarding(todayIst());
+    setType(CLIENT_TYPES[0]);
     setErrors({});
-  }, [open, defaultOwner]);
+  }, [open, setErrors]);
+  const twin = name.trim() ? clients.find((c) => sameName(c.name, name)) : undefined;
+  const ready = name.trim().length > 0 && !twin && /^\d{4}-\d{2}-\d{2}$/.test(onboarding);
   async function submit() {
+    if (!ready || busy) return;
     setBusy(true);
-    const res = await onSave({ phaseCode: code, phaseName: name, title, ownerLabel: owner });
+    const res = await onSave({ name: name.trim(), onboarding, type });
     setBusy(false);
     if (!res.ok) setErrors({ form: res.error, ...(res.fieldErrors ?? {}) });
   }
-  const field = (k: string): ReactNode => (errors[k] ? <span className="err">{errors[k]}</span> : null);
-  const ready = code.trim() && name.trim() && title.trim() && owner && owners.length > 0;
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Add first phase & task"
+      title="Add client"
       footer={
         <>
-          <Button variant="quiet" onClick={onClose}>
+          <Button variant="quiet" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>
-            {busy ? 'Adding' : 'Add phase & task'}
+          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()} aria-busy={busy || undefined}>
+            {busy ? 'Adding' : 'Add client'}
           </Button>
         </>
       }
     >
       <form
         className="grid gap-3"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) void submit();
+          void submit();
         }}
       >
-        {owners.length === 0 ? <p className="err mt-0">Add a team member first so the task has an owner.</p> : null}
         <label className="fl">
-          Phase code
-          <input className="inp" data-autofocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="P1" maxLength={8} />
-          {field('phaseCode')}
+          Client name
+          <input
+            className="inp"
+            value={name}
+            maxLength={LIMITS.clientName}
+            aria-invalid={twin ? true : undefined}
+            onChange={(e) => {
+              setName(e.target.value);
+              setErrors({});
+            }}
+          />
+          {twin ? (
+            <span className="err" role="alert">
+              {twin.code} is already called {twin.name}. Use a different name.
+            </span>
+          ) : (
+            field('name')
+          )}
         </label>
         <label className="fl">
-          Phase name
-          <input className="inp" value={name} onChange={(e) => setName(e.target.value)} placeholder="Onboarding" />
-          {field('phaseName')}
+          Onboarding date
+          <input className="inp" type="date" value={onboarding} onChange={(e) => setOnboarding(e.target.value)} />
+          {field('onboarding')}
         </label>
         <label className="fl">
-          Task
-          <input className="inp" value={title} onChange={(e) => setTitle(e.target.value)} />
-          {field('title')}
-        </label>
-        <label className="fl">
-          Owner
-          <select className="inp" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">
-            {owners.map((short) => (
-              <option key={short} value={short}>
-                {short}
+          Client type
+          <select className="inp" value={type} onChange={(e) => setType(e.target.value as (typeof CLIENT_TYPES)[number])}>
+            {CLIENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
               </option>
             ))}
           </select>
-          {field('ownerLabel')}
         </label>
-        <p className="m-0 text-[11.5px] text-muted">The when-rule starts as Day 1. Change it on the row after the task exists.</p>
-        {errors.form && !errors.phaseCode && !errors.phaseName && !errors.title && !errors.ownerLabel ? (
-          <span className="err">{errors.form}</span>
+        <p className="m-0 text-[11.5px] text-muted">Cadence gives it the next client ID and a Tracker cell for every task.</p>
+        {errors.form && !errors.name ? (
+          <span className="err" role="alert">
+            {errors.form}
+          </span>
         ) : null}
         <button type="submit" hidden />
       </form>
@@ -826,47 +1336,58 @@ function FirstPhaseTaskModal({
   );
 }
 
-function NewMemberModal({
+function PhaseModal({
   open,
+  first,
+  defaultCode,
+  owners,
+  defaultOwner,
   onClose,
   onSave,
 }: {
   open: boolean;
+  first: boolean;
+  defaultCode: string;
+  owners: string[];
+  defaultOwner: string;
   onClose: () => void;
-  onSave: (v: { name: string; function: string; email: string }) => Promise<ActionResult<unknown>>;
+  onSave: (v: { phaseCode: string; phaseName: string; title: string; ownerLabel: string }) => Promise<ActionResult<unknown>>;
 }) {
+  const [code, setCode] = useState(defaultCode);
   const [name, setName] = useState('');
-  const [fn, setFn] = useState('');
-  const [email, setEmail] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [title, setTitle] = useState('');
+  const [owner, setOwner] = useState(defaultOwner);
   const [busy, setBusy] = useState(false);
+  const { errors, setErrors, field } = useFormErrors();
   useEffect(() => {
-    if (open) {
-      setName('');
-      setFn('');
-      setEmail('');
-      setErrors({});
-    }
-  }, [open]);
+    if (!open) return;
+    setCode(defaultCode);
+    setName('');
+    setTitle('');
+    setOwner(defaultOwner);
+    setErrors({});
+  }, [open, defaultCode, defaultOwner, setErrors]);
+  const ready = code.trim() && name.trim() && title.trim() && owner && owners.length > 0;
   async function submit() {
+    if (!ready || busy) return;
     setBusy(true);
-    const res = await onSave({ name, function: fn, email });
+    const res = await onSave({ phaseCode: code, phaseName: name, title, ownerLabel: owner });
     setBusy(false);
     if (!res.ok) setErrors({ form: res.error, ...(res.fieldErrors ?? {}) });
   }
-  const field = (k: string): ReactNode => (errors[k] ? <span className="err">{errors[k]}</span> : null);
+  const heading = first ? 'Add first phase & task' : 'Add phase';
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Add a team member"
+      title={heading}
       footer={
         <>
-          <Button variant="quiet" onClick={onClose}>
+          <Button variant="quiet" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !name.trim() || !email.trim()} onClick={() => void submit()}>
-            {busy ? 'Adding' : 'Add member'}
+          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()} aria-busy={busy || undefined}>
+            {busy ? 'Adding' : 'Add phase & task'}
           </Button>
         </>
       }
@@ -878,28 +1399,146 @@ function NewMemberModal({
           void submit();
         }}
       >
+        {owners.length === 0 ? <p className="err mt-0">Add a team member first so the task has an owner.</p> : null}
+        <label className="fl">
+          Phase code
+          <input className="inp" value={code} onChange={(e) => setCode(e.target.value)} placeholder="P1" maxLength={8} />
+          {field('phaseCode')}
+        </label>
+        <label className="fl">
+          Phase name
+          <input className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.phaseName} />
+          {field('phaseName')}
+        </label>
+        <label className="fl">
+          First task
+          <input className="inp" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.taskTitle} />
+          {field('title')}
+        </label>
+        <label className="fl">
+          Owner
+          <select className="inp" value={owner} onChange={(e) => setOwner(e.target.value)}>
+            {owners.map((short) => (
+              <option key={short} value={short}>
+                {short}
+              </option>
+            ))}
+          </select>
+          {field('ownerLabel')}
+        </label>
+        <p className="m-0 text-[11.5px] text-muted">
+          {first ? 'The phase comes first.' : 'The new phase goes after the last one.'} The task starts on Day 1; change its days on the row.
+        </p>
+        {errors.form && !errors.phaseCode && !errors.phaseName && !errors.title && !errors.ownerLabel ? (
+          <span className="err" role="alert">
+            {errors.form}
+          </span>
+        ) : null}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+function NewMemberModal({
+  open,
+  team,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  team: ManageMember[];
+  onClose: () => void;
+  onSave: (v: { name: string; function: string; email: string }) => Promise<ActionResult<unknown>>;
+}) {
+  const [name, setName] = useState('');
+  const [fn, setFn] = useState('');
+  const [email, setEmail] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { errors, setErrors, field } = useFormErrors();
+  useEffect(() => {
+    if (!open) return;
+    setName('');
+    setFn('');
+    setEmail('');
+    setTouched(false);
+    setErrors({});
+  }, [open, setErrors]);
+  const emailOk = EMAIL_RE.test(email.trim());
+  const emailTaken = emailOk && team.some((m) => m.email.toLowerCase() === email.trim().toLowerCase());
+  const emailError = !email.trim() ? null : !emailOk ? 'Enter a valid email address, like name@company.com.' : emailTaken ? 'That email already has an account.' : null;
+  const ready = name.trim().length > 0 && emailOk && !emailTaken;
+  async function submit() {
+    setTouched(true);
+    if (!ready || busy) return;
+    setBusy(true);
+    const res = await onSave({ name: name.trim(), function: fn.trim(), email: email.trim() });
+    setBusy(false);
+    if (!res.ok) setErrors({ form: res.error, ...(res.fieldErrors ?? {}) });
+  }
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add a team member"
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()} aria-busy={busy || undefined}>
+            {busy ? 'Adding' : 'Add member'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="grid gap-3"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
         <label className="fl">
           Full name
-          <input
-            className="inp"
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="First name is used as the short name"
-          />
+          <input className="inp" value={name} maxLength={LIMITS.memberName} onChange={(e) => setName(e.target.value)} />
+          <span className="text-[11px] font-normal text-muted">The first word becomes the short name.</span>
           {field('name')}
         </label>
         <label className="fl">
           Function
-          <input className="inp" value={fn} onChange={(e) => setFn(e.target.value)} placeholder="For example Off-page" />
+          <input className="inp" value={fn} maxLength={LIMITS.memberFunction} onChange={(e) => setFn(e.target.value)} placeholder="For example Off-page" />
         </label>
         <label className="fl">
           Work email (used to sign in)
-          <input className="inp" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          {field('email')}
+          <input
+            className="inp"
+            type="email"
+            value={email}
+            maxLength={LIMITS.email}
+            aria-invalid={(touched || emailTaken) && emailError ? true : undefined}
+            onBlur={() => setTouched(true)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setErrors({});
+            }}
+          />
+          {(touched || emailTaken) && emailError ? (
+            <span className="err" role="alert">
+              {emailError}
+            </span>
+          ) : (
+            field('email')
+          )}
         </label>
-        <p className="text-[11.5px] text-muted">Cadence makes a 12-character password. Show or copy it from the Login password column.</p>
-        {errors.form && !errors.name && !errors.email ? <span className="err">{errors.form}</span> : null}
+        <p className="m-0 text-[11.5px] text-muted">Cadence makes a 12-character password. Show or copy it from the Login password column.</p>
+        {errors.form && !errors.name && !errors.email ? (
+          <span className="err" role="alert">
+            {errors.form}
+          </span>
+        ) : null}
         <button type="submit" hidden />
       </form>
     </Modal>

@@ -85,6 +85,19 @@ export function slugGroupName(name: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/**
+ * What the Create group dialog says under the name as you type (QA item 18):
+ * the channel name it will become, and why it differs from what was typed.
+ */
+export function groupNameHint(name: string, taken: readonly string[] = []): { slug: string; note: string; error: string | null } {
+  const slug = slugGroupName(name);
+  if (!name.trim()) return { slug, note: 'Letters, numbers and hyphens. Spaces become hyphens.', error: null };
+  const error = groupNameError(name) ?? (taken.includes(slug) ? `There is already a #${slug} channel. Pick another name.` : null);
+  const changed = name.trim() !== slug;
+  const note = changed ? `Shows as #${slug}. Capitals become lower case, and spaces and symbols become hyphens.` : `Shows as #${slug}`;
+  return { slug, note, error };
+}
+
 export function groupNameError(name: string): string | null {
   const slug = slugGroupName(name);
   if (!name.trim()) return 'Give the group a name.';

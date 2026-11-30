@@ -2,8 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, FileText, RefreshCw, Upload } from 'lucide-react';
+import { Check, FileText, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { IconButton } from '@/components/ui/IconButton';
 import { StatusChip } from '@/components/ui/StatusChip';
 import { StatusSelect } from '@/components/ui/StatusSelect';
 import { Toggle } from '@/components/ui/Toggle';
@@ -11,6 +13,7 @@ import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
 import { useToast } from '@/components/ui/Toast';
 import { cx } from '@/components/ui/cx';
 import {
+  deleteReport,
   generateWeeklyMessage,
   getWeeklyMessage,
   loadMessagesOverview,
@@ -25,6 +28,7 @@ import { formatDay } from '@/lib/domain/dates';
 import { weekRangeLabel } from '@/lib/domain/weeklyMessage';
 import { STATUS_OPTIONS } from '@/lib/status';
 import type { MessagesOverview } from '@/lib/reports/schema';
+import { rememberClient } from '@/lib/lastClient';
 import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 import { UploadModal } from './UploadModal';
 
@@ -51,6 +55,8 @@ interface Props {
   /** Report to highlight and scroll to (shared report cards in Team chat). */
   highlightId?: string | null;
   editor: boolean;
+  /** Admin or Lead (QA item 33). */
+  canDelete: boolean;
   reports: ReportRow[];
   clients: Array<{ id: string; code: string; name: string }>;
   overview: MessagesOverview;
@@ -74,7 +80,8 @@ function lastMonths(today: string, n: number): Array<{ key: string; label: strin
 export function ReportsView(props: Props) {
   const router = useRouter();
   const { toast } = useToast();
-  const { editor } = props;
+  const { editor, canDelete } = props;
+  const [toDelete, setToDelete] = useState<ReportRow | null>(null);
   const [tab, setTab] = useState(props.initialTab);
   const [reports, setReports] = useState(props.reports);
   const [overview, setOverview] = useState(props.overview);
@@ -152,6 +159,24 @@ export function ReportsView(props: Props) {
     } else toast(v ? `Hidden from ${r.clientName}'s portal` : `Visible in ${r.clientName}'s portal`);
   }
 
+  async function remove(r: ReportRow): Promise<boolean> {
+    const res = await deleteReport({ id: r.id });
+    if (!res.ok) {
+      toast(res.error, { tone: 'error' });
+      return false;
+    }
+    setReports((rs) => rs.filter((x) => x.id !== r.id));
+    toast(
+      res.data.fileRemoved
+        ? `${r.clientName} ${r.month} report deleted`
+        : `${r.clientName} ${r.month} report deleted. The stored PDF could not be removed; it is no longer listed anywhere.`,
+      res.data.fileRemoved ? undefined : { tone: 'error' },
+    );
+    return true;
+  }
+
+  const cols = canDelete ? 8 : 7;
+
   return (
     <>
       <div className="page-head">
@@ -218,6 +243,11 @@ export function ReportsView(props: Props) {
                   <th style={{ width: 120 }}>Status</th>
                   <th style={{ width: 280 }}>PDF / Drive link</th>
                   <th style={{ width: 140 }}>Hide from client</th>
+                  {canDelete ? (
+                    <th style={{ width: 56 }}>
+                      <span className="sr-only">Delete</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -267,11 +297,20 @@ export function ReportsView(props: Props) {
                         <span className="text-[11.5px] text-muted">{r.hidden ? 'Hidden' : 'Visible'}</span>
                       </div>
                     </td>
+                    {canDelete ? (
+                      <td>
+                        <IconButton
+                          label={`Delete ${r.clientName} ${r.month} report`}
+                          icon={<Trash2 size={14} aria-hidden="true" />}
+                          onClick={() => setToDelete(r)}
+                        />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
                 {shown.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-muted">
+                    <td colSpan={cols} className="text-muted">
                       No reports {monthFilter === 'all' ? 'uploaded yet' : 'for this month'}.
                     </td>
                   </tr>
@@ -289,6 +328,7 @@ export function ReportsView(props: Props) {
           onPick={(id) => {
             setClientId(id);
             const code = props.clients.find((c) => c.id === id)?.code;
+            rememberClient(code);
             window.history.replaceState(null, '', `/reports?tab=weekly${code ? `&client=${code}` : ''}`);
           }}
           onChanged={() =>
@@ -305,15 +345,32 @@ export function ReportsView(props: Props) {
         clients={props.clients}
         clientId={uploadClient}
         months={months}
-        onSaved={(id, hidden, name) => {
+        onSaved={(row) => {
           setUploadOpen(false);
           setTab('monthly');
           setMonthFilter('all');
-          setHighlight(id);
-          toast(`Report saved for ${name}${hidden ? ' · hidden from client' : ' · now in their portal Reports'}`);
+          setHighlight(row.id);
+          // Show the row now; the refresh only confirms it.
+          setReports((rs) => [row, ...rs.filter((x) => x.id !== row.id)]);
+          rememberClient(row.clientCode);
+          toast(`Report saved for ${row.clientName}${row.hidden ? ' · hidden from client' : ' · now in their portal Reports'}`);
           router.refresh();
         }}
       />
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title={`Delete ${toDelete?.clientName ?? ''} ${toDelete?.month ?? ''} report?`}
+        confirmLabel="Delete report"
+        busyLabel="Deleting"
+        danger
+        onConfirm={() => (toDelete ? remove(toDelete) : true)}
+        onClose={() => setToDelete(null)}
+      >
+        <p className="m-0">
+          This removes the report from Cadence and from the client portal, and deletes the stored PDF. It cannot be undone.
+        </p>
+      </ConfirmDialog>
     </>
   );
 }

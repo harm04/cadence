@@ -1,0 +1,303 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { fromZodError, humanIssue } from '@/lib/actions/result';
+import { dbError } from '@/lib/actions/shared';
+import { can, type Actor } from '@/lib/auth/permissions';
+import { previewKind } from '@/components/chat/AttachmentPreview';
+import { groupNameHint } from '@/lib/chat/model';
+import { copyText } from '@/lib/clipboard';
+import { LAST_CLIENT_COOKIE, pickClient, rememberClient } from '@/lib/lastClient';
+import { plural } from '@/lib/format';
+import { SerialQueue } from '@/lib/hooks/serialQueue';
+import { sameName, splitOwners, LIMITS } from '@/lib/manage/types';
+import { defaultWhen, parseWhen, whenMatches, whenOptions } from '@/lib/manage/when';
+import { DetailCache } from '@/lib/tracker/fetchDetail';
+import { allCount, filtersFromQuery } from '@/lib/tracker/model';
+import type { EntryDetail } from '@/lib/tracker/schema';
+
+/** Unit tests for QA round 1. The item number is in each describe. */
+
+describe('items 1 and 10: database errors read as sentences', () => {
+  it('hides raw permission and constraint text', () => {
+    const perm = dbError({ code: '42501', message: 'permission denied for function admin_set_password_display' });
+    expect(perm).toEqual({ ok: false, error: 'You do not have permission to make that change.' });
+    const check = dbError({ code: '23514', message: 'new row for relation "x" violates check constraint "y"' });
+    expect(check.ok).toBe(false);
+    if (!check.ok) expect(check.error).not.toMatch(/violates|constraint/);
+  });
+  it('keeps our own business messages and names duplicates plainly', () => {
+    expect(dbError({ code: 'P0001', message: 'Admin approval needs Lead approval first. Ask a Lead or Admin to approve it.' })).toEqual({
+      ok: false,
+      error: 'Admin approval needs Lead approval first. Ask a Lead or Admin to approve it.',
+    });
+    expect(dbError({ code: '42501', message: 'Only an Admin can see passwords.' })).toEqual({ ok: false, error: 'Only an Admin can see passwords.' });
+    expect(dbError({ code: '23505', message: 'duplicate key value violates unique constraint' })).toEqual({ ok: false, error: 'That already exists.' });
+    expect(dbError({ code: '22001', message: 'value too long' })).toEqual({ ok: false, error: 'That text is too long.' });
+  });
+  it('approval errors name roles, not people', () => {
+    const schema = readFileSync(join(__dirname, '..', 'supabase', 'schema.sql'), 'utf8');
+    expect(schema).toContain('Ask a Lead or Admin to approve it.');
+    // Every "Ask ..." in a database message names a role.
+    for (const m of schema.matchAll(/'[^']*\bAsk ([A-Z][a-z]+)[^']*'/g)) expect(['a', 'an', 'the']).toContain(m[1]!.toLowerCase());
+  });
+});
+
+describe('item 10: zod messages are human', () => {
+  it('turns a too-long string into a sentence with the limit', () => {
+    const r = z.object({ name: z.string().max(LIMITS.clientName) }).safeParse({ name: 'x'.repeat(121) });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      const res = fromZodError(r.error);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toBe('Use 120 characters or fewer.');
+        expect(res.error).not.toMatch(/Too big|expected/);
+      }
+    }
+  });
+  it('passes custom messages through and points at several fields', () => {
+    const schema = z.object({ a: z.string().min(1, 'Name the client.'), b: z.string().email() });
+    const r = schema.safeParse({ a: '', b: 'nope' });
+    if (r.success) throw new Error('should fail');
+    const res = fromZodError(r.error);
+    if (res.ok) throw new Error('should fail');
+    expect(res.error).toBe('Please fix the highlighted fields.');
+    expect(res.fieldErrors).toEqual({ a: 'Name the client.', b: 'Enter a valid email address.' });
+    expect(humanIssue(r.error.issues[1]!)).toBe('Enter a valid email address.');
+  });
+});
+
+describe('item 9: When labels follow the day window', () => {
+  it('offers labels that match the offsets', () => {
+    expect(whenOptions(0, 0)).toEqual(['Day 1', 'By Day 1']);
+    expect(whenOptions(2, 2)).toEqual(['Day 3']);
+    expect(whenOptions(30, 39)).toEqual(['Days 31-40']);
+    expect(whenOptions(0, 9)).toEqual(['Days 1-10', 'By Day 10']);
+    expect(defaultWhen(4, 6)).toBe('Days 5-7');
+  });
+  it('accepts the legacy "after onboarding" suffix and rejects a mismatch', () => {
+    expect(whenMatches('Day 3 after onboarding', 2, 2)).toBe(true);
+    expect(whenMatches('Days 31-40', 30, 39)).toBe(true);
+    expect(whenMatches('Day 5', 2, 2)).toBe(false);
+  });
+  it('parses only the three forms and never a negative or reversed window', () => {
+    expect(parseWhen('Day 5')).toEqual({ start: 4, end: 4 });
+    expect(parseWhen('By Day 10')).toEqual({ start: 0, end: 9 });
+    expect(parseWhen('Days 31-40 after onboarding')).toEqual({ start: 30, end: 39 });
+    expect(parseWhen('Days 40-31')).toBeNull();
+    expect(parseWhen('Day 0')).toBeNull();
+    expect(parseWhen('soon')).toBeNull();
+  });
+  it('reads owner labels as team short names', () => {
+    expect(splitOwners('Member 1 / Member 2')).toEqual(['Member 1', 'Member 2']);
+    expect(splitOwners('Admin,Member 3 & Member 4')).toEqual(['Admin', 'Member 3', 'Member 4']);
+  });
+});
+
+describe('item 11: duplicate client names ignore case and spaces', () => {
+  it('matches like the database index', () => {
+    expect(sameName('Demo Client 1', '  demo client 1 ')).toBe(true);
+    expect(sameName('Demo Client 1', 'Demo Client 10')).toBe(false);
+  });
+});
+
+describe('item 23: plurals', () => {
+  it('uses the singular for one', () => {
+    expect(plural(1, 'project')).toBe('1 project');
+    expect(plural(0, 'project')).toBe('0 projects');
+    expect(plural(3, 'member')).toBe('3 members');
+    expect(plural(2, 'reply', 'replies')).toBe('2 replies');
+  });
+});
+
+describe('item 5: per-field save queue', () => {
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it('runs one save at a time per key and reports only the newest', async () => {
+    const q = new SerialQueue();
+    const first = deferred<{ ok: true; data: string }>();
+    const calls: string[] = [];
+    const a = q.run('member:1:isAdmin', () => {
+      calls.push('on');
+      return first.promise;
+    });
+    const b = q.run('member:1:isAdmin', async () => {
+      calls.push('off-1');
+      return { ok: true as const, data: 'off-1' };
+    });
+    const c = q.run('member:1:isAdmin', async () => {
+      calls.push('off-2');
+      return { ok: true as const, data: 'off-2' };
+    });
+    expect(q.isPending('member:1')).toBe(true);
+    first.resolve({ ok: true, data: 'on' });
+    expect(await a).toEqual({ kind: 'superseded' });
+    expect(await b).toEqual({ kind: 'superseded' });
+    expect(await c).toEqual({ kind: 'ok', data: 'off-2' });
+    // The middle save never ran: it was replaced while waiting.
+    expect(calls).toEqual(['on', 'off-2']);
+    expect(q.isPending('member:1')).toBe(false);
+  });
+
+  it('keeps different keys independent and turns a thrown error into a message', async () => {
+    const q = new SerialQueue();
+    const [x, y] = await Promise.all([
+      q.run('a', async () => ({ ok: true as const, data: 1 })),
+      q.run('b', async () => {
+        throw new Error('network');
+      }),
+    ]);
+    expect(x).toEqual({ kind: 'ok', data: 1 });
+    expect(y.kind).toBe('error');
+  });
+});
+
+describe('items 4 and 8: drawer cache never stores an answer older than a change', () => {
+  const detail = (status: 'Due' | null) =>
+    ({ client: { id: 'c' }, task: { id: 't' }, entry: { status }, links: [], activity: [] }) as unknown as EntryDetail;
+
+  it('drops a fetch that started before the cell changed', async () => {
+    const cache = new DetailCache();
+    let answer!: (r: Response) => void;
+    vi.stubGlobal('fetch', () => new Promise<Response>((r) => (answer = r)));
+    const loading = cache.load('c', 't');
+    cache.drop('c', 't');
+    answer(new Response(JSON.stringify(detail('Due')), { status: 200 }));
+    const res = await loading;
+    expect(res.ok).toBe(true);
+    expect(cache.get('c', 't')).toBeNull();
+    cache.put(detail(null));
+    expect(cache.get('c', 't')?.entry.status).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('turns an error response into its message', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Session expired, sign in again.' }), { status: 401 }));
+    const res = await new DetailCache().load('c', 't');
+    expect(res).toEqual({ ok: false, error: 'Session expired, sign in again.' });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('item 24: Tracker counts and URL filters', () => {
+  it('All is the sum of the status chips', () => {
+    expect(allCount({ Done: 3, Due: 4, NA: 1, Empty: 2, Overdue: 5 })).toBe(10);
+  });
+  it('reads filters from the URL and ignores junk', () => {
+    const grid = { clients: [{ id: 'id-1', code: 'PXL-001' }] };
+    expect(filtersFromQuery({ status: 'Due', months: '1', phase: '2', in: 'PXL-001', window: 'any' }, grid)).toEqual({
+      status: 'Due',
+      monthChecks: true,
+      phaseSeq: 2,
+      clientId: 'id-1',
+      window: 'any',
+    });
+    expect(filtersFromQuery({ filter: 'overdue' }, grid)).toEqual({ status: 'Overdue', window: 'any' });
+    expect(filtersFromQuery({ status: 'Bogus', phase: 'x', owner: 'not-a-uuid', in: 'PXL-999' }, grid)).toEqual({});
+  });
+});
+
+describe('item 34: copying a password', () => {
+  it('reports nothing to copy when there is no saved password', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn() } });
+    expect(await copyText(Promise.resolve(null))).toBe('empty');
+    vi.unstubAllGlobals();
+  });
+  it('writes the text when the clipboard allows it, and says blocked when it does not', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    expect(await copyText('Secret-123')).toBe('copied');
+    expect(writeText).toHaveBeenCalledWith('Secret-123');
+    vi.stubGlobal('navigator', {
+      clipboard: {
+        writeText: async () => {
+          throw new Error('denied');
+        },
+      },
+    });
+    expect(await copyText('Secret-123')).toBe('blocked');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('item 16: open on the client you came from', () => {
+  const list = [{ code: 'PXL-001' }, { code: 'PXL-002' }, { code: 'PXL-003' }];
+  it('takes the first code that names a listed client, else the first client', () => {
+    expect(pickClient(list, null, 'PXL-003')).toEqual({ code: 'PXL-003' });
+    expect(pickClient(list, 'PXL-002', 'PXL-003')).toEqual({ code: 'PXL-002' });
+    expect(pickClient(list, 'PXL-999', undefined)).toEqual({ code: 'PXL-001' });
+    expect(pickClient([], 'PXL-001')).toBeNull();
+  });
+  it('stores only a safe client code in the cookie', () => {
+    const jar: string[] = [];
+    vi.stubGlobal('document', {
+      set cookie(v: string) {
+        jar.push(v);
+      },
+    });
+    rememberClient('PXL-002');
+    rememberClient('bad; code=1');
+    rememberClient(null);
+    expect(jar).toHaveLength(1);
+    expect(jar[0]).toMatch(new RegExp(`^${LAST_CLIENT_COOKIE}=PXL-002; path=/;`));
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('item 18: the group name says what it becomes', () => {
+  it('previews the channel name and explains a change', () => {
+    const h = groupNameHint('QA bad name!!');
+    expect(h.slug).toBe('qa-bad-name');
+    expect(h.note).toMatch(/^Shows as #qa-bad-name\. Capitals become lower case/);
+    expect(h.error).toBeNull();
+    expect(groupNameHint('ops').note).toBe('Shows as #ops');
+  });
+  it('flags a clash with an existing channel and a name that is too short', () => {
+    expect(groupNameHint('SEO Team', ['seo-team']).error).toBe('There is already a #seo-team channel. Pick another name.');
+    expect(groupNameHint('!').error).toMatch(/between 2 and 40/);
+    expect(groupNameHint('   ').error).toBeNull();
+  });
+});
+
+describe('item 32: attachments open in the right preview', () => {
+  it('images in a lightbox, PDFs in a viewer, the rest as a file card', () => {
+    expect(previewKind({ type: 'image/png', name: 'a.png', image: true })).toBe('image');
+    expect(previewKind({ type: 'application/pdf', name: 'r.pdf', image: false })).toBe('pdf');
+    expect(previewKind({ type: 'application/octet-stream', name: 'R.PDF', image: false })).toBe('pdf');
+    expect(previewKind({ type: 'text/csv', name: 'x.csv', image: false })).toBe('file');
+  });
+});
+
+describe('item 33: who may delete a report', () => {
+  const base = { id: 'u', isActive: true, canEditWeeklyLinks: false, assignedClientIds: new Set<string>() };
+  it('Admins and Leads may, other members may not', () => {
+    expect(can({ ...base, role: 'admin', isLead: false } as Actor, 'reports.delete')).toBe(true);
+    expect(can({ ...base, role: 'member', isLead: true } as Actor, 'reports.delete')).toBe(true);
+    expect(can({ ...base, role: 'member', isLead: false } as Actor, 'reports.delete')).toBe(false);
+    expect(can({ ...base, role: 'member', isLead: true, isActive: false } as Actor, 'reports.delete')).toBe(false);
+  });
+});
+
+describe('items 17, 23 and 25: copy and feedback', () => {
+  const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
+  it('no "v1.01" in what the Weekly pages show', () => {
+    expect(read('components/weekly/WeeklyView.tsx')).not.toMatch(/['`][^'`\n]*v1\.01/);
+    expect(read('lib/nav.ts')).not.toMatch(/['`][^'`\n]*v1\.01/);
+  });
+  it('Weekly links shows a busy label while adding and a toast on every edit', () => {
+    const src = read('components/weeklyLinks/WeeklyLinksView.tsx');
+    expect(src).toContain('Adding this week');
+    expect(src).toContain("'Client type saved'");
+    expect(src).toContain("'Task saved'");
+  });
+  it('the blocker form clears its error when you type or reopen it', () => {
+    const src = read('components/today/BlockersCard.tsx');
+    expect(src.match(/setError\(null\)/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  });
+});

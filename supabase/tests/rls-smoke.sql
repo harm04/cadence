@@ -38,6 +38,9 @@ exception when others then
 end
 $$;
 
+-- schema.sql revokes execute from PUBLIC by default, so the helpers are granted here.
+grant execute on function pg_temp.act_as(uuid), pg_temp.expect(boolean, text), pg_temp.fails(text) to authenticated, anon;
+
 -- Ids used below
 create temp table ids as
 select
@@ -444,5 +447,55 @@ select pg_temp.act_as('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.expect(
   (select count(*) from public.blockers) = 0 and (select count(*) from public.playbook_entries) = 0 and (select count(*) from public.job_runs) = 0,
   'portal user sees no blockers, rules or job runs');
+
+-- QA round 1 -----------------------------------------------------------
+select pg_temp.act_as(null);
+reset role;
+insert into public.client_reports (client_id, month_label, month_date, report_type, file_url, status, uploaded_by)
+values ((select client_a from ids), 'QA Month', date '2026-10-01', 'Website audit', 'https://example.com/r1', 'Ready', '00000000-0000-0000-0000-000000000001'),
+       ((select client_a from ids), 'QA Month', date '2026-10-01', 'GBP insights', 'https://example.com/r2', 'Ready', '00000000-0000-0000-0000-000000000001');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5, not a Lead
+with d as (delete from public.client_reports where month_label = 'QA Month' returning 1)
+select pg_temp.expect((select count(*) from d) = 0, 'item 33: a member who is not a Lead cannot delete a report');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002'); -- Member 1, a Lead
+with d as (delete from public.client_reports where month_label = 'QA Month' and report_type = 'Website audit' returning 1)
+select pg_temp.expect((select count(*) from d) = 1, 'item 33: a Lead can delete a report');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+with d as (delete from public.client_reports where month_label = 'QA Month' returning 1)
+select pg_temp.expect((select count(*) from d) = 1, 'item 33: an Admin can delete a report');
+
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+insert into public.chat_messages (channel_id, sender_id, body)
+values ((select seo_team from ids), '00000000-0000-0000-0000-000000000001', 'QA original');
+update public.chat_messages set body = 'QA edited', created_at = now() - interval '9 days', attachments = '[{"x":1}]'::jsonb
+ where body = 'QA original';
+select pg_temp.expect(
+  (select edited_at is not null and created_at > now() - interval '1 day' and attachments = '[]'::jsonb from public.chat_messages where body = 'QA edited'),
+  'item 32: an edit changes only the text and stamps edited_at');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002');
+with u as (update public.chat_messages set body = 'hijack' where body = 'QA edited' returning 1)
+select pg_temp.expect((select count(*) from u) = 0, 'item 32: nobody can edit someone else''s message');
+with d as (delete from public.chat_messages where body = 'QA edited' returning 1)
+select pg_temp.expect((select count(*) from d) = 0, 'item 32: a member cannot delete someone else''s message');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+with d as (delete from public.chat_messages where body = 'QA edited' returning 1)
+select pg_temp.expect((select count(*) from d) = 1, 'item 32: the sender can delete their own message');
+
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006');
+select pg_temp.expect(
+  pg_temp.fails($q$select public.admin_reveal_password('00000000-0000-0000-0000-000000000002', 'k')$q$),
+  'item 34: a member cannot reveal a password');
+select pg_temp.expect(
+  pg_temp.fails($q$select public.admin_set_password_display('00000000-0000-0000-0000-000000000002', 'Secret-123', 'k')$q$),
+  'item 1: a member cannot set a display password');
+select pg_temp.act_as(null);
+reset role;
+select pg_temp.expect(
+  not has_function_privilege('anon', 'public.admin_set_password_display(uuid, text, text)', 'execute')
+  and not has_function_privilege('anon', 'public.admin_reveal_password(uuid, text, text)', 'execute'),
+  'items 1 and 34: anon cannot run the password functions');
+select pg_temp.expect(
+  has_function_privilege('authenticated', 'public.admin_set_password_display(uuid, text, text)', 'execute'),
+  'item 1: signed-in users may call the password function (it checks for Admin itself)');
 
 rollback;

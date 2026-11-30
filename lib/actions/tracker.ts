@@ -1,57 +1,24 @@
 'use server';
 
 import { z } from 'zod';
-import { AuthorityError, assertCan, type TrackerEntryResource } from '@/lib/auth/permissions';
-import { getCurrentStaff } from '@/lib/auth/session';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { assertCan } from '@/lib/auth/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { entryDetailSchema, type EntryDetail } from '@/lib/tracker/schema';
-import { checkLink, UnsafeUrlError } from '@/lib/tracker/linkCheck';
 import { trackerGridSchema, type RawGrid } from '@/lib/tracker/schema';
 import { fail, fromUnknownError, fromZodError, ok, type ActionResult } from './result';
+import { dbError, insertCheckedLink, loadEntryRef as loadEntry, requireStaffAction as requireStaff, type Supabase } from './shared';
 
 /**
  * Tracker and task drawer Server Actions (spec 2.5, 2.6, 3.2).
  * Every action: zod-validates its input, loads the signed-in staff member,
  * calls assertCan from lib/auth/permissions.ts, then writes with the user's
  * own Supabase session so Postgres RLS checks the same rule again.
+ * QA round 1 (item 4): the session, the client and the entry lookup run in
+ * parallel, and each write is one statement that returns what the drawer needs.
  */
 
 const uuid = z.string().uuid();
 const trackerStatus = z.enum(['Done', 'Due', 'NA']).nullable();
-
-type Supabase = Awaited<ReturnType<typeof createClient>>;
-
-/** The signed-in staff member. Never redirects inside an action: a signed-out caller gets a message. */
-async function requireStaff() {
-  const user = await getCurrentStaff();
-  if (!user) throw new AuthorityError('tracker.view', 'Your session has ended. Sign in again, then retry.');
-  return user;
-}
-
-interface EntryRef extends TrackerEntryResource {
-  id: string;
-  taskId: string;
-}
-
-async function loadEntry(supabase: Supabase, entryId: string): Promise<EntryRef | null> {
-  const { data: entry } = await supabase.from('tracker_entries').select('id, client_id, task_id').eq('id', entryId).maybeSingle();
-  if (!entry) return null;
-  const { data: owners } = await supabase.from('task_owners').select('user_id').eq('task_id', entry.task_id);
-  return {
-    id: entry.id,
-    clientId: entry.client_id,
-    taskId: entry.task_id,
-    taskOwnerIds: (owners ?? []).map((o) => o.user_id),
-  };
-}
-
-/** Postgres raises business-rule errors with a readable message; pass those through. */
-function dbError(error: { code?: string; message: string }): ActionResult<never> {
-  if (error.code === '23514' || error.code === '42501' || error.code === 'P0001') return fail(error.message);
-  console.error(error);
-  return fail('Something went wrong. Nothing was changed. Please try again.');
-}
 
 async function detailFor(supabase: Supabase, clientId: string, taskId: string): Promise<ActionResult<EntryDetail>> {
   const { data, error } = await supabase.rpc('entry_detail', { p_client_id: clientId, p_task_id: taskId });
@@ -84,9 +51,8 @@ export async function getEntryDetail(input: z.input<typeof cellInput>): Promise<
   try {
     const parsed = cellInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
-    const user = await requireStaff();
+    const [user, supabase] = await Promise.all([requireStaff(), createClient()]);
     assertCan(user, 'tracker.view');
-    const supabase = await createClient();
     return await detailFor(supabase, parsed.data.clientId, parsed.data.taskId);
   } catch (err) {
     return fromUnknownError(err);
@@ -104,14 +70,17 @@ async function adminUpdate(
     client_visible?: boolean;
   },
 ): Promise<ActionResult<EntryDetail>> {
-  const user = await requireStaff();
+  const [user, supabase] = await Promise.all([requireStaff(), createClient()]);
   assertCan(user, action);
-  const supabase = await createClient();
-  const entry = await loadEntry(supabase, entryId);
-  if (!entry) return fail('That Tracker cell no longer exists.');
-  const { error } = await supabase.from('tracker_entries').update(patch).eq('id', entryId);
+  const { data: row, error } = await supabase
+    .from('tracker_entries')
+    .update(patch)
+    .eq('id', entryId)
+    .select('client_id, task_id')
+    .maybeSingle();
   if (error) return dbError(error);
-  return detailFor(supabase, entry.clientId, entry.taskId);
+  if (!row) return fail('That Tracker cell no longer exists.');
+  return detailFor(supabase, row.client_id, row.task_id);
 }
 
 const statusInput = z.object({ entryId: uuid, status: trackerStatus });
@@ -147,9 +116,8 @@ export async function setLeadApproval(input: z.input<typeof leadInput>): Promise
   try {
     const parsed = leadInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
-    const user = await requireStaff();
     const supabase = await createClient();
-    const entry = await loadEntry(supabase, parsed.data.entryId);
+    const [user, entry] = await Promise.all([requireStaff(), loadEntry(supabase, parsed.data.entryId)]);
     if (!entry) return fail('That Tracker cell no longer exists.');
     assertCan(user, 'tracker.setLeadApproval', entry);
     const { error } = await supabase.rpc('set_lead_approval', { p_entry_id: entry.id, p_value: parsed.data.value });
@@ -196,40 +164,17 @@ const linkInput = z.object({
     .regex(/^https?:\/\//i, 'Links must start with http:// or https://.'),
 });
 
-/** Adds a proof link, then checks it over HTTP and stores the status code. */
+/** Adds a proof link. The HTTP check runs right after the response; Realtime shows its result. */
 export async function addEvidenceLink(input: z.input<typeof linkInput>): Promise<ActionResult<EntryDetail>> {
   try {
     const parsed = linkInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
-    const user = await requireStaff();
     const supabase = await createClient();
-    const entry = await loadEntry(supabase, parsed.data.entryId);
+    const [user, entry] = await Promise.all([requireStaff(), loadEntry(supabase, parsed.data.entryId)]);
     if (!entry) return fail('That Tracker cell no longer exists.');
     assertCan(user, 'evidence.add', { kind: 'trackerEntry', ...entry });
-
-    let status: number;
-    try {
-      status = await checkLink(parsed.data.url);
-    } catch (err) {
-      if (err instanceof UnsafeUrlError) return fail(err.message, { url: err.message });
-      throw err;
-    }
-
-    const { data: link, error } = await supabase
-      .from('evidence_links')
-      .insert({ tracker_entry_id: entry.id, url: parsed.data.url, added_by: user.id })
-      .select('id')
-      .single();
-    if (error) return dbError(error);
-
-    // Only the server records the check result (see guard_evidence_links in schema.sql).
-    const admin = createAdminClient();
-    const { error: checkError } = await admin
-      .from('evidence_links')
-      .update({ http_status: status, last_checked_at: new Date().toISOString() })
-      .eq('id', link.id);
-    if (checkError) console.error(checkError);
-
+    const res = await insertCheckedLink(supabase, { tracker_entry_id: entry.id }, parsed.data.url, user.id);
+    if (!res.ok) return res;
     return await detailFor(supabase, entry.clientId, entry.taskId);
   } catch (err) {
     return fromUnknownError(err);
@@ -242,13 +187,11 @@ export async function removeEvidenceLink(input: z.input<typeof removeInput>): Pr
   try {
     const parsed = removeInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
-    const user = await requireStaff();
     const supabase = await createClient();
-    const { data: link } = await supabase
-      .from('evidence_links')
-      .select('id, added_by, tracker_entry_id')
-      .eq('id', parsed.data.linkId)
-      .maybeSingle();
+    const [user, { data: link }] = await Promise.all([
+      requireStaff(),
+      supabase.from('evidence_links').select('id, added_by, tracker_entry_id').eq('id', parsed.data.linkId).maybeSingle(),
+    ]);
     if (!link || !link.tracker_entry_id) return fail('That link was already removed.');
     const entry = await loadEntry(supabase, link.tracker_entry_id);
     if (!entry) return fail('That Tracker cell no longer exists.');
@@ -271,10 +214,9 @@ export async function addComment(input: z.input<typeof commentInput>): Promise<A
   try {
     const parsed = commentInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
-    const user = await requireStaff();
-    assertCan(user, 'task.comment');
     const supabase = await createClient();
-    const entry = await loadEntry(supabase, parsed.data.entryId);
+    const [user, entry] = await Promise.all([requireStaff(), loadEntry(supabase, parsed.data.entryId)]);
+    assertCan(user, 'task.comment');
     if (!entry) return fail('That Tracker cell no longer exists.');
     const { error } = await supabase.from('activity_log').insert({
       actor_id: user.id,
@@ -297,9 +239,8 @@ export async function setCellStatus(input: z.input<typeof cellStatusInput>): Pro
   try {
     const parsed = cellStatusInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
-    const user = await requireStaff();
+    const [user, supabase] = await Promise.all([requireStaff(), createClient()]);
     assertCan(user, 'tracker.setStatus');
-    const supabase = await createClient();
     const { data: entry, error } = await supabase
       .from('tracker_entries')
       .update({ status: parsed.data.status })

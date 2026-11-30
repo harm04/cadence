@@ -274,18 +274,20 @@ var $=function(id){return document.getElementById(id)};var email='';
 function msg(id,t,err){var m=$(id);m.textContent=t||'';m.className='msg'+(err?' err':'')}
 function step(code){$('gateEmail').hidden=code;$('gateCode').hidden=!code;(code?$('inCode'):$('inEmail')).focus()}
 function post(url,body){return fetch(url,{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return {ok:false,error:'Something went wrong. Try again.'}})})}
-function send(){var e=$('inEmail').value.trim().toLowerCase();if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(e)){msg('msgEmail','Enter the email your Pixelizt contact has on file.',true);return}
+function send(){var e=$('inEmail').value.trim().toLowerCase();if(!e){$('inEmail').setAttribute('aria-invalid','true');msg('msgEmail','Enter your email address first.',true);$('inEmail').focus();return}if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(e)){$('inEmail').setAttribute('aria-invalid','true');msg('msgEmail','Enter a full email address, like name@company.com.',true);$('inEmail').focus();return}
 $('btnEmail').disabled=true;msg('msgEmail','Sending a code...');post('/p/sign-in/code',{email:e}).then(function(r){$('btnEmail').disabled=false;if(!r.ok){msg('msgEmail',r.error,true);return}email=e;$('codeHint').textContent='We sent a 6-digit code to '+e+' if it is set up for a portal. It works for 10 minutes.';msg('msgCode','');$('inCode').value='';step(true)})}
 function verify(){var c=$('inCode').value.replace(/\\D/g,'');if(c.length!==6){msg('msgCode','Enter the 6-digit code from the email.',true);return}
 $('btnCode').disabled=true;msg('msgCode','Checking...');post('/p/sign-in/verify',{email:email,code:c}).then(function(r){$('btnCode').disabled=false;if(!r.ok){msg('msgCode',r.error,true);return}location.href='/p'})}
 $('btnEmail').onclick=send;$('inEmail').onkeydown=function(e){if(e.key==='Enter')send()};
+function checkEmail(show){var v=$('inEmail').value.trim(),ok=/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(v);$('inEmail').setAttribute('aria-invalid',show&&v&&!ok?'true':'false');if(show&&v&&!ok)msg('msgEmail','Enter a full email address, like name@company.com.',true);else if(ok||!v)msg('msgEmail','');return ok}
+$('inEmail').oninput=function(){checkEmail(false)};$('inEmail').onblur=function(){checkEmail(true)};
 $('btnCode').onclick=verify;$('inCode').onkeydown=function(e){if(e.key==='Enter')verify()};
 $('btnOther').onclick=function(){step(false)};$('btnResend').onclick=function(){$('inEmail').value=email;step(false);send()};
 })();`;
 
 export function renderGate(o: GateOptions): string {
   const preview = o.preview;
-  const emailStep = `<div id="gateEmail"${preview ? ' hidden' : ''}><h2>Sign in to your work tracker</h2><p>Enter the email your Pixelizt contact set up for you. We will send you a 6-digit code.</p><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="email" inputmode="email" maxlength="254"><p class="msg${
+  const emailStep = `<div id="gateEmail"${preview ? ' hidden' : ''}><h2>Sign in to your work tracker</h2><p>Enter the email your Pixelizt contact set up for you. We will send you a 6-digit code.</p><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="msgEmail"><p class="msg${
     o.error ? ' err' : ''
   }" id="msgEmail" role="status">${esc(o.error ?? '')}</p><button type="button" class="btn btn-primary" id="btnEmail">Send code</button></div>`;
   const codeStep = `<div id="gateCode"${preview ? '' : ' hidden'}><h2>Check your email</h2><p id="codeHint">${

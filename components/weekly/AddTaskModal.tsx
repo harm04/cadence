@@ -15,7 +15,8 @@ export interface ClientOption {
 interface AddTaskModalProps {
   open: boolean;
   onClose: () => void;
-  onAdded: () => void;
+  /** The new task id, so the table can point at it (QA item 17). */
+  onAdded: (id: string) => void;
   /** People this user may add a task for (an Admin: every tab member; a member: only themself). */
   owners: ReadonlyArray<{ id: string; short: string }>;
   /** Clients each owner may pick: all for an Admin, assigned ones for a member. */
@@ -55,7 +56,7 @@ export function AddTaskModal({ open, onClose, onAdded, owners, clientsFor, defau
       }
       const who = owners.find((o) => o.id === ownerId)?.short ?? '';
       toast(`Task added to ${who}'s table`);
-      onAdded();
+      onAdded(res.data.id);
       onClose();
     });
   }

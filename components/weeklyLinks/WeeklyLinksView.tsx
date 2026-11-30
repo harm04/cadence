@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
@@ -28,7 +28,8 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
   const editable = can(actor, 'weeklyLinks.edit');
   const [blocks, setBlocks] = useState(initial);
   const [focusRow, setFocusRow] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  /** What is being added right now: 'week', a week id (a row), or nothing (QA item 17). */
+  const [adding, setAdding] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     void loadWeeklyLinks().then((res) => {
@@ -69,18 +70,41 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
     }
   }, [blocks, focusRow]);
 
-  function run<T>(fn: () => Promise<ActionResult<T>>, after?: (data: T) => void, success?: string) {
-    start(async () => {
-      const res = await fn();
-      if (!res.ok) {
-        toast(res.fieldErrors ? (Object.values(res.fieldErrors)[0] ?? res.error) : res.error, { tone: 'error' });
-        reload();
-        return;
-      }
-      if (success) toast(success);
-      after?.(res.data);
+  async function run<T>(fn: () => Promise<ActionResult<T>>, after?: (data: T) => void, success?: string, refresh = true): Promise<void> {
+    const res = await fn();
+    if (!res.ok) {
+      toast(res.fieldErrors ? (Object.values(res.fieldErrors)[0] ?? res.error) : res.error, { tone: 'error' });
       reload();
-    });
+      return;
+    }
+    if (success) toast(success);
+    after?.(res.data);
+    if (refresh) reload();
+  }
+
+  async function addWeek() {
+    setAdding('week');
+    await run(
+      () => addThisWeek(),
+      (block) => {
+        setBlocks((bs) => [block, ...bs.filter((x) => x.id !== block.id)]);
+        setFocusRow('first');
+        toast(`${block.label} added · fill in the first row`);
+      },
+      undefined,
+      false,
+    );
+    setAdding(null);
+  }
+
+  async function addRow(weekId: string) {
+    setAdding(weekId);
+    await run(
+      () => addWeeklyLinkRow({ weekId }),
+      (d) => setFocusRow(d.id),
+      'Row added',
+    );
+    setAdding(null);
   }
 
   function patchRow(rowId: string, patch: Partial<WeeklyLinkBlock['rows'][number]>) {
@@ -90,7 +114,7 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
   function saveText(rowId: string, field: TextField, value: string, old: string) {
     if (value === old) return;
     patchRow(rowId, { [field]: value });
-    run(() => updateWeeklyLinkRow({ id: rowId, field, value }), undefined, 'Saved · the team sees it next to their tasks');
+    void run(() => updateWeeklyLinkRow({ id: rowId, field, value }), undefined, 'Saved · the team sees it next to their tasks');
   }
 
   return (
@@ -108,16 +132,11 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
         {editable ? (
           <Button
             variant="primary"
-            disabled={pending}
-            onClick={() =>
-              run(
-                () => addThisWeek(),
-                () => setFocusRow('first'),
-                undefined,
-              )
-            }
+            disabled={adding === 'week'}
+            aria-busy={adding === 'week'}
+            onClick={() => void addWeek()}
           >
-            + Add this week&apos;s
+            {adding === 'week' ? 'Adding this week' : <>+ Add this week&apos;s</>}
           </Button>
         ) : null}
       </div>
@@ -164,7 +183,7 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
                         disabled={!editable}
                         onChange={(v) => {
                           patchRow(r.id, { clientType: v });
-                          run(() => updateWeeklyLinkRow({ id: r.id, field: 'clientType', value: v as (typeof CLIENT_TYPES)[number] }));
+                          void run(() => updateWeeklyLinkRow({ id: r.id, field: 'clientType', value: v as (typeof CLIENT_TYPES)[number] }), undefined, 'Client type saved');
                         }}
                       />
                     </td>
@@ -180,7 +199,7 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
                         disabled={!editable}
                         onChange={(v) => {
                           patchRow(r.id, { task: v });
-                          run(() => updateWeeklyLinkRow({ id: r.id, field: 'task', value: v }));
+                          void run(() => updateWeeklyLinkRow({ id: r.id, field: 'task', value: v }), undefined, 'Task saved');
                         }}
                       />
                     </td>
@@ -214,7 +233,7 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
                               title="Delete row"
                               onClick={() => {
                                 setBlocks((bs) => bs.map((x) => ({ ...x, rows: x.rows.filter((y) => y.id !== r.id) })));
-                                run(() => deleteWeeklyLinkRow({ id: r.id }), undefined, 'Row deleted');
+                                void run(() => deleteWeeklyLinkRow({ id: r.id }), undefined, 'Row deleted');
                               }}
                             >
                               <Trash2 size={13} aria-hidden="true" />
@@ -239,16 +258,12 @@ export function WeeklyLinksView({ initial }: { initial: WeeklyLinkBlock[] }) {
                 <button
                   type="button"
                   className="addl"
-                  disabled={pending}
-                  onClick={() =>
-                    run(
-                      () => addWeeklyLinkRow({ weekId: b.id }),
-                      (d) => setFocusRow(d.id),
-                    )
-                  }
+                  disabled={adding === b.id}
+                  aria-busy={adding === b.id}
+                  onClick={() => void addRow(b.id)}
                 >
                   <Plus size={12} aria-hidden="true" />
-                  Add row
+                  {adding === b.id ? 'Adding row' : 'Add row'}
                 </button>
               </div>
             ) : null}

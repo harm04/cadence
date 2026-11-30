@@ -9,21 +9,20 @@ export const metadata = { title: 'Team chat' };
 
 export default async function ChatChannelPage({ params }: { params: Promise<{ channelId: string }> }) {
   const { channelId } = await params;
-  const user = await requireCan('chat.use');
   if (!/^[0-9a-f-]{36}$/i.test(channelId)) notFound();
   const supabase = await createClient();
 
-  // RLS returns only channels this user belongs to.
-  const [{ data: channels }, { data: team }, { data: unreads }] = await Promise.all([
+  // One parallel round (QA item 14). RLS returns only channels and members this user may see,
+  // and the first page of messages loads alongside.
+  const [user, { data: channels }, { data: team }, { data: unreads }, { data: members }, first] = await Promise.all([
+    requireCan('chat.use'),
     supabase.from('chat_channels').select('id, name, is_dm, is_group, created_at').order('created_at'),
     supabase.from('team_public').select('id, name, short_name, avatar_color, is_active').order('sort_order'),
     supabase.rpc('my_channel_unreads'),
+    supabase.from('chat_members').select('channel_id, user_id'),
+    loadChannelMessages({ channelId }),
   ]);
   const all = channels ?? [];
-  const ids = all.map((c) => c.id);
-  const { data: members } = ids.length
-    ? await supabase.from('chat_members').select('channel_id, user_id').in('channel_id', ids)
-    : { data: [] };
 
   const membersOf = new Map<string, string[]>();
   for (const m of members ?? []) membersOf.set(m.channel_id, [...(membersOf.get(m.channel_id) ?? []), m.user_id]);
@@ -48,7 +47,6 @@ export default async function ChatChannelPage({ params }: { params: Promise<{ ch
   if (!current) notFound();
   const dmWith = current.is_dm ? people.find((p) => p.id === (membersOf.get(current.id) ?? []).find((id) => id !== user.id)) : undefined;
 
-  const first = await loadChannelMessages({ channelId });
   const initial: ChatPage = first.ok ? first.data : { messages: [], cards: {}, hasMore: false };
   await supabase.rpc('mark_channel_read', { p_channel_id: channelId });
   const unreadMap = { ...((unreads as Record<string, number> | null) ?? {}) };

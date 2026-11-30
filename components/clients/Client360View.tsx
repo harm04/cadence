@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/Toast';
 import { setAssignment } from '@/lib/actions/weekly';
 import { formatDay } from '@/lib/domain/dates';
 import { weekRangeLabel } from '@/lib/domain/weeklyMessage';
+import { rememberClient } from '@/lib/lastClient';
 import type { Client360 } from '@/lib/reports/schema';
 import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 
@@ -28,6 +29,7 @@ export function Client360View({ data, editor, clients, members }: Props) {
   const c = data.client;
   const [team, setTeam] = useState(data.team);
   useEffect(() => setTeam(data.team), [data.team]);
+  useEffect(() => rememberClient(c.code), [c.code]);
 
   const timer = useRef<number | null>(null);
   useEffect(() => {

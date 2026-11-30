@@ -1,9 +1,10 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useDialogFocus, useEscape } from './useEscape';
-import { usePresence } from './usePresence';
+import { usePresence, useIsClient } from './usePresence';
 import { cx } from './cx';
 
 export interface ModalProps {
@@ -18,14 +19,17 @@ export interface ModalProps {
   className?: string;
 }
 
-/** Centered dialog: 8px radius, soft neutral shadow, Esc and scrim click close it, focus is trapped. */
+/** Centered dialog: 8px radius, soft neutral shadow, Esc and scrim click close it, focus is trapped, rendered in <body>. */
 export function Modal({ open, onClose, title, titleAside, children, footer, width = 520, className }: ModalProps) {
   const titleId = useId();
   const ref = useDialogFocus(open, true);
   useEscape(open, onClose);
   const presence = usePresence(open, 180);
-  if (!presence.mounted) return null;
-  return (
+  const client = useIsClient();
+  if (!presence.mounted || !client) return null;
+  // Portaled to <body> so no card, transform or overflow on an ancestor can clip it or
+  // shrink the overlay: the scrim always covers the whole window.
+  return createPortal(
     <div className="scrim" data-state={presence.state} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
@@ -48,6 +52,7 @@ export function Modal({ open, onClose, title, titleAside, children, footer, widt
         <div className="modal-b">{children}</div>
         {footer ? <div className="modal-f">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

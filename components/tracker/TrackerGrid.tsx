@@ -42,6 +42,8 @@ interface TrackerGridProps {
   selected: SelectedCell | null;
   canEdit: boolean;
   onOpenCell: (clientId: string, taskId: string) => void;
+  /** Hovering a cell prefetches its drawer. */
+  onHoverCell?: (clientId: string, taskId: string) => void;
   onSetStatus: (clientId: string, taskId: string, status: CellStatus) => void;
   onTogglePhase: (phaseSeq: number) => void;
   onOpenClient: (code: string) => void;
@@ -53,7 +55,7 @@ interface TrackerGridProps {
  * four header rows stay put while the grid scrolls.
  */
 export const TrackerGrid = forwardRef<TrackerGridHandle, TrackerGridProps>(function TrackerGrid(
-  { grid, rows, columns, filters, selected, canEdit, onOpenCell, onSetStatus, onTogglePhase, onOpenClient },
+  { grid, rows, columns, filters, selected, canEdit, onOpenCell, onHoverCell, onSetStatus, onTogglePhase, onOpenClient },
   ref,
 ) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -196,7 +198,7 @@ export const TrackerGrid = forwardRef<TrackerGridHandle, TrackerGridProps>(funct
                   <div className="trk-h trk-ti" style={{ left: v.start, width: v.size }} title={`${t.code} · ${t.title}`}>
                     {t.title}
                   </div>
-                  <div className="trk-h trk-wh" style={{ left: v.start, width: v.size }}>
+                  <div className="trk-h trk-wh" style={{ left: v.start, width: v.size }} title={t.when}>
                     {t.when}
                   </div>
                 </div>
@@ -221,6 +223,7 @@ export const TrackerGrid = forwardRef<TrackerGridHandle, TrackerGridProps>(funct
                 selectedTaskId={selected && selected.clientId === client.id ? selected.taskId : null}
                 canEdit={canEdit}
                 onOpenCell={onOpenCell}
+                onHoverCell={onHoverCell}
                 onSetStatus={onSetStatus}
                 onOpenClient={onOpenClient}
               />
@@ -244,6 +247,8 @@ interface RowProps {
   selectedTaskId: string | null;
   canEdit: boolean;
   onOpenCell: (clientId: string, taskId: string) => void;
+  /** Hovering a cell prefetches its drawer. */
+  onHoverCell?: (clientId: string, taskId: string) => void;
   onSetStatus: (clientId: string, taskId: string, status: CellStatus) => void;
   onOpenClient: (code: string) => void;
 }
@@ -260,6 +265,7 @@ const Row = memo(function Row({
   selectedTaskId,
   canEdit,
   onOpenCell,
+  onHoverCell,
   onSetStatus,
   onOpenClient,
 }: RowProps) {
@@ -334,6 +340,8 @@ const Row = memo(function Row({
             className={cx('trk-cell', sel && 'sel', dim && 'dim')}
             style={{ left: v.start, width: v.size }}
             onClick={(e) => open(e, task.id)}
+            onPointerEnter={onHoverCell ? () => onHoverCell(client.id, task.id) : undefined}
+            onFocus={onHoverCell ? () => onHoverCell(client.id, task.id) : undefined}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();

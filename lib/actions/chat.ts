@@ -13,6 +13,7 @@ import {
   parseShared,
   shareKey,
   shareRefSchema,
+  slugGroupName,
   type LiveCard,
   type ShareRef,
 } from '@/lib/chat/model';
@@ -41,6 +42,8 @@ export interface ChatMessageView {
   senderId: string;
   body: string;
   createdAt: string;
+  /** Set when the sender edited the text (QA item 32). */
+  editedAt: string | null;
   cards: string[];
   attachments: ChatAttachmentView[];
 }
@@ -57,6 +60,7 @@ type MessageRow = {
   sender_id: string;
   body: string | null;
   created_at: string;
+  edited_at: string | null;
   shared_entities: unknown;
   attachments: unknown;
 };
@@ -229,6 +233,7 @@ async function hydrate(
       senderId: r.sender_id,
       body: r.body ?? '',
       createdAt: r.created_at,
+      editedAt: r.edited_at ?? null,
       cards: parseShared(r.shared_entities).map(shareKey),
       attachments: parseAttachments(r.attachments).map((a) => ({
         name: a.name,
@@ -241,7 +246,7 @@ async function hydrate(
   };
 }
 
-const SELECT = 'id, channel_id, sender_id, body, created_at, shared_entities, attachments';
+const SELECT = 'id, channel_id, sender_id, body, created_at, edited_at, shared_entities, attachments';
 
 /** One page of messages, oldest first. `before` loads older messages. */
 export async function loadChannelMessages(input: { channelId: string; before?: string | null }): Promise<ActionResult<ChatPage>> {
@@ -382,6 +387,7 @@ export async function createChatGroup(input: { name: string; memberIds: string[]
     if (!parsed.data.memberIds.some((id) => id !== user.id)) return fail('Pick at least one teammate.');
     const supabase = await createClient();
     const { data, error } = await supabase.rpc('create_chat_group', { p_name: parsed.data.name, p_member_ids: parsed.data.memberIds });
+    if (error?.code === '23505') return fail(`There is already a #${slugGroupName(parsed.data.name)} channel. Pick another name.`);
     if (error) return dbError(error);
     return ok({ id: data });
   } catch (err) {
@@ -483,6 +489,65 @@ export async function loadShareOptions(input: { clientCode?: string | null }): P
         status: r.status,
       })),
     });
+  } catch (err) {
+    return fromUnknownError(err);
+  }
+}
+
+const editSchema = z.object({ id: uuid, body: z.string().trim().max(MAX_BODY, `Keep a message under ${MAX_BODY} characters.`) });
+
+/**
+ * Edit the text of your own message (QA item 32). RLS allows only the sender,
+ * and a trigger keeps everything except the text and stamps edited_at.
+ */
+export async function editChatMessage(input: z.input<typeof editSchema>): Promise<ActionResult<{ body: string; editedAt: string | null }>> {
+  try {
+    const parsed = editSchema.safeParse(input);
+    if (!parsed.success) return fromZodError(parsed.error);
+    const user = await requireStaffAction();
+    assertCan(user, 'chat.use');
+    const supabase = await createClient();
+    const { data: row } = await supabase.from('chat_messages').select('sender_id, attachments, shared_entities').eq('id', parsed.data.id).maybeSingle();
+    if (!row) return fail('That message was deleted.');
+    if (row.sender_id !== user.id) return fail('You can only edit your own messages.');
+    const hasMore = parseAttachments(row.attachments).length > 0 || parseShared(row.shared_entities).length > 0;
+    if (!parsed.data.body && !hasMore) return fail('A message needs some text. Delete it instead.');
+    const { data, error } = await supabase
+      .from('chat_messages')
+      .update({ body: parsed.data.body || null })
+      .eq('id', parsed.data.id)
+      .eq('sender_id', user.id)
+      .select('body, edited_at');
+    if (error) return dbError(error);
+    const updated = data?.[0];
+    if (!updated) return fail('That message was deleted.');
+    return ok({ body: updated.body ?? '', editedAt: updated.edited_at });
+  } catch (err) {
+    return fromUnknownError(err);
+  }
+}
+
+/**
+ * Delete your own message (an Admin may delete any) and its uploaded files
+ * (QA item 32). The row goes first so nobody sees it again; then the files.
+ */
+export async function deleteChatMessage(input: { id: string }): Promise<ActionResult<{ filesRemoved: boolean }>> {
+  try {
+    const parsed = z.object({ id: uuid }).safeParse(input);
+    if (!parsed.success) return fromZodError(parsed.error);
+    const user = await requireStaffAction();
+    assertCan(user, 'chat.use');
+    const supabase = await createClient();
+    const { data, error } = await supabase.from('chat_messages').delete().eq('id', parsed.data.id).select('channel_id, attachments');
+    if (error) return dbError(error);
+    const gone = data?.[0];
+    if (!gone) return fail('You can only delete your own messages.');
+    const paths = parseAttachments(gone.attachments)
+      .map((a) => a.path)
+      .filter((p) => attachmentPathOk(p, gone.channel_id));
+    if (!paths.length) return ok({ filesRemoved: true });
+    const { error: rmError } = await supabase.storage.from('chat-attachments').remove(paths);
+    return ok({ filesRemoved: !rmError });
   } catch (err) {
     return fromUnknownError(err);
   }

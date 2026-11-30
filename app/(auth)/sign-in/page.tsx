@@ -5,13 +5,18 @@ import { SignInForm } from './SignInForm';
 export const metadata = { title: 'Sign in' };
 
 interface Props {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; expired?: string }>;
 }
 
 export default async function SignInPage({ searchParams }: Props) {
-  const { next, error } = await searchParams;
+  const { next, error, expired } = await searchParams;
   const configured = getPublicEnv() !== null;
-  const notice = error === 'no-access' ? 'This account does not have access to Cadence. Ask an Admin to check your team profile.' : null;
+  const notice =
+    error === 'no-access'
+      ? 'This account does not have access to Cadence. Ask an Admin to check your team profile.'
+      : expired === '1'
+        ? 'Session expired, sign in again. You will go back to the page you were on.'
+        : null;
 
   return (
     <main className="view-enter grid min-h-screen place-items-center bg-side px-4 py-10">

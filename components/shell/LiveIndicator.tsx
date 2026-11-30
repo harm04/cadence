@@ -3,12 +3,15 @@
 import { useEffect, useState } from 'react';
 import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 
+type LiveState = 'connecting' | 'live' | 'offline';
+
 /**
- * LIVE indicator: the dot is green only while the Supabase Realtime
- * connection is actually subscribed, grey otherwise.
+ * LIVE indicator (QA item 29). While the Realtime connection starts it shows a
+ * neutral "Connecting" state instead of a failure; green "LIVE" once
+ * subscribed; "Reconnecting" only after the connection actually dropped.
  */
 export function LiveIndicator() {
-  const [connected, setConnected] = useState(false);
+  const [state, setState] = useState<LiveState>('connecting');
 
   useEffect(() => {
     let cancelled = false;
@@ -16,7 +19,8 @@ export function LiveIndicator() {
     void getRealtimeClient().then((supabase) => {
       if (!supabase || cancelled) return;
       const channel = supabase.channel(channelName('cadence-live')).subscribe((status) => {
-        setConnected(status === 'SUBSCRIBED');
+        if (status === 'SUBSCRIBED') setState('live');
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setState('offline');
       });
       cleanup = () => void supabase.removeChannel(channel);
     });
@@ -26,15 +30,17 @@ export function LiveIndicator() {
     };
   }, []);
 
+  const label = state === 'live' ? 'LIVE' : state === 'connecting' ? 'Connecting' : 'Reconnecting';
   return (
     <div
       className="live"
-      data-state={connected ? 'live' : 'offline'}
-      title={connected ? 'Live updates are on' : 'Connecting to live updates'}
+      data-state={state}
+      role="status"
+      aria-live="polite"
+      title={state === 'live' ? 'Live updates are on' : state === 'connecting' ? 'Starting live updates' : 'Live updates paused, reconnecting'}
     >
       <span className="dot" aria-hidden="true" />
-      LIVE
-      <span className="sr-only">{connected ? 'connected' : 'not connected yet'}</span>
+      {label}
     </div>
   );
 }

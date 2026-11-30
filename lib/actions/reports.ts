@@ -149,6 +149,29 @@ export async function setReportHidden(input: z.input<typeof hideInput>): Promise
   }
 }
 
+/**
+ * Delete a report (QA item 33): Admin or Lead. The row goes first, so the
+ * portal stops listing it at once, then the stored PDF is removed.
+ */
+export async function deleteReport(input: { id: string }): Promise<ActionResult<{ fileRemoved: boolean }>> {
+  try {
+    const parsed = z.object({ id: uuid }).safeParse(input);
+    if (!parsed.success) return fromZodError(parsed.error);
+    const user = await requireStaffAction();
+    assertCan(user, 'reports.delete');
+    const supabase = await createClient();
+    const { data, error } = await supabase.from('client_reports').delete().eq('id', parsed.data.id).select('storage_path');
+    if (error) return dbError(error);
+    if (!data?.length) return fail('That report was already removed.');
+    const path = data[0]?.storage_path?.replace(/^client-reports\//, '');
+    if (!path) return ok({ fileRemoved: true });
+    const { error: rmError } = await supabase.storage.from('client-reports').remove([path]);
+    return ok({ fileRemoved: !rmError });
+  } catch (err) {
+    return fromUnknownError(err);
+  }
+}
+
 /** A 1-hour signed link to an uploaded PDF (spec 5.4). */
 export async function reportLink(input: { id: string }): Promise<ActionResult<{ url: string }>> {
   try {

@@ -2,7 +2,7 @@
 
 Cadence replaces the Google Sheet "Project Management v1.01". It holds the Tracker (29 clients x 309 tasks), weekly tables, weekly links, team chat, client reports and the client portal.
 
-- Source of truth: `CADENCE_PRODUCTION_SPEC.md` (v4, approved by Harsh Mali).
+- Source of truth: `CADENCE_PRODUCTION_SPEC.md` (v4, approved by the product owner).
 - Look and behaviour: `pixelizt_v101_screens_v4.html` (approved prototype).
 - Stack: Next.js 15 (App Router, TypeScript strict), Tailwind CSS, Supabase (Postgres, Auth, Realtime, Storage, pg_cron), Resend, Groq + Gemini, Vercel.
 
@@ -106,7 +106,7 @@ Limits enforced by the app: 3 codes per email and 10 per IP address in 15 minute
 
 ## 7. Scheduled jobs (after deploying)
 
-The 6 jobs (spec 8) run from Supabase pg_cron, which calls `POST {APP_URL}/api/cron/{job}` with `Authorization: Bearer {CRON_SECRET}`. The route applies the IST date guards and writes one `job_runs` row per run. The Ops & playbook page shows the last run, result and next run of each, and Harsh can press **Run now**.
+The 6 jobs (spec 8) run from Supabase pg_cron, which calls `POST {APP_URL}/api/cron/{job}` with `Authorization: Bearer {CRON_SECRET}`. The route applies the IST date guards and writes one `job_runs` row per run. The Ops & playbook page shows the last run, result and next run of each, and an Admin can press **Run now**.
 
 | Job               | When (IST)                                  | What                                                                         |
 | ----------------- | ------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -117,7 +117,33 @@ The 6 jobs (spec 8) run from Supabase pg_cron, which calls `POST {APP_URL}/api/c
 | `monthly_archive` | 1st of the month 4:00 AM                    | Last month's weekly tables and messages to `backups/archive/YYYY-MM/`        |
 | `portal_refresh`  | Every 5 minutes                             | Checks every client portal loads                                             |
 
-To set them up, add the two Vault secrets described at the top of `supabase/cron.sql`, then run that file in the SQL editor. To run one job by hand:
+### Exact setup steps (safe to repeat)
+
+1. Deploy the app and set `CRON_SECRET` (a long random string) in Vercel > Settings > Environment Variables. Redeploy.
+2. Supabase > **Database > Extensions**: turn on `pg_cron` and `pg_net` (cron.sql also creates them if your role may).
+3. Supabase > **SQL editor**, store the two Vault secrets. This block creates them the first time and updates them on later runs; replace both values first:
+
+   ```sql
+   do $$
+   declare v_url text := 'https://your-app.vercel.app'; v_secret text := 'paste the CRON_SECRET value';
+   begin
+     if exists (select 1 from vault.secrets where name = 'cadence_app_url') then
+       perform vault.update_secret((select id from vault.secrets where name = 'cadence_app_url'), v_url);
+     else
+       perform vault.create_secret(v_url, 'cadence_app_url');
+     end if;
+     if exists (select 1 from vault.secrets where name = 'cadence_cron_secret') then
+       perform vault.update_secret((select id from vault.secrets where name = 'cadence_cron_secret'), v_secret);
+     else
+       perform vault.create_secret(v_secret, 'cadence_cron_secret');
+     end if;
+   end $$;
+   ```
+
+4. Paste the whole of `supabase/cron.sql` into the SQL editor and run it. It is idempotent: running it again replaces the 6 schedules (and removes any old `cadence_*` schedule that is no longer in the list) without creating duplicates. It stops with a clear message if a Vault secret is missing.
+5. Check: `select jobname, schedule, active from cron.job where jobname like 'cadence_%';` shows 6 rows. After 5 minutes `select * from cron.job_run_details order by start_time desc limit 5;` shows `portal_refresh` succeeding, and Ops & playbook shows its last run.
+
+To run one job by hand:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/health_daily"
@@ -129,7 +155,7 @@ Slack and email are optional: without a Slack webhook or Resend key a job still 
 
 ## 8. Pilot (AI)
 
-Pilot uses Groq (`llama-3.3-70b-versatile`) first and Gemini (`gemini-2.0-flash`) as fallback. Harsh can paste the keys in Manage > Team, under the integration cards (stored encrypted with `SETTINGS_ENCRYPTION_KEY`), or set `GROQ_API_KEY` and `GEMINI_API_KEY`. Without any key Pilot still answers the built-in questions with its rule-based reader.
+Pilot uses Groq (`llama-3.3-70b-versatile`) first and Gemini (`gemini-2.0-flash`) as fallback. An Admin can paste the keys in Manage > Team, under the integration cards (stored encrypted with `SETTINGS_ENCRYPTION_KEY`), or set `GROQ_API_KEY` and `GEMINI_API_KEY`. Without any key Pilot still answers the built-in questions with its rule-based reader.
 
 Every change Pilot makes goes through the same Server Actions as the screens, after `can()` checks the signed-in person. If they are not allowed, Pilot answers with the exact refusal and changes nothing. Pilot is limited to 20 messages per person in 10 minutes and every request is written to `activity_log`.
 
@@ -161,6 +187,8 @@ The design check page is at http://localhost:3000/dev/ui (add `?role=member` to 
 | `npm run lint`      | ESLint, including a rule that rejects the em dash character             |
 | `npm run typecheck` | TypeScript strict check                                                 |
 | `npm run test`      | Vitest unit tests (permissions, seed, dates, status, banned characters) |
+| `npm run test:rls`  | RLS and business-rule smoke test on a throwaway local Postgres          |
+| `npm run test:e2e`  | Playwright end-to-end tests against a running local build (see below)   |
 | `npm run db:seed`   | Regenerate `supabase/seed.sql` from the seed JSON                       |
 | `npm run db:users`  | Create or update the team accounts in Supabase Auth                     |
 
@@ -176,9 +204,21 @@ psql -d cadence_test -v ON_ERROR_STOP=1 \
 psql -d cadence_test -f supabase/tests/rls-smoke.sql
 ```
 
-`rls-smoke.sql` checks 47 rules as Admin, lead, member, a non-member of a channel and a client portal user, then rolls everything back. The files in `supabase/tests/` are for local testing only; never run them on Supabase.
+`rls-smoke.sql` checks over 100 rules as Admin, lead, member, a non-member of a channel and a client portal user, then rolls everything back. The files in `supabase/tests/` are for local testing only; never run them on Supabase.
+
+### End-to-end tests (local only)
+
+The Playwright tests in `e2e/` sign in as the seeded Admin, a Lead (Member 1) and a member (Member 5) using the `CADENCE_EMAIL_*` and `CADENCE_PASSWORD_*` values in `.env.local`, and they read and write the database at `E2E_DATABASE_URL` (default: the local Supabase database on port 54322). They create and remove their own test rows. Never point them at production.
+
+```bash
+supabase start                 # local Supabase
+npm run build && npm run start # in one terminal
+npm run test:e2e               # in another
+```
 
 ## Updating an existing database
+
+Projects created before QA round 1: run `supabase/migrations/001_qa_round1.sql` once in the SQL editor. It is safe to run again.
 
 If you already ran an earlier version of `schema.sql` and `policies.sql` on a project that holds no real data yet, the simplest path is a fresh project, or drop the `public` schema objects and run steps 2, 4 and 5 again. Both files are written to run once on an empty project; re-running `schema.sql` on a live database is not supported. `seed.sql` is safe to run again.
 

@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { createChatGroup } from '@/lib/actions/chat';
-import { groupNameError, slugGroupName } from '@/lib/chat/model';
+import { groupNameHint, slugGroupName } from '@/lib/chat/model';
 
 interface Person {
   id: string;
@@ -15,25 +15,43 @@ interface Person {
 }
 
 /** Create group (spec 3.5): name (slugified), members; I am always included. */
-export function GroupModal({ open, onClose, me, people }: { open: boolean; onClose: () => void; me: { id: string }; people: Person[] }) {
+export function GroupModal({
+  open,
+  onClose,
+  me,
+  people,
+  taken = [],
+}: {
+  open: boolean;
+  onClose: () => void;
+  me: { id: string };
+  people: Person[];
+  /** Existing channel names, so a clash shows before Create (QA item 18). */
+  taken?: readonly string[];
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setName('');
       setPicked(new Set());
       setError(null);
+      setTouched(false);
     }
   }, [open]);
 
   async function create() {
-    const nameErr = groupNameError(name);
-    if (nameErr) return setError(nameErr);
+    const nameErr = groupNameHint(name, taken).error;
+    if (nameErr) {
+      setTouched(true);
+      return setError(nameErr);
+    }
     if (picked.size === 0) return setError('Pick at least one teammate.');
     setBusy(true);
     const res = await createChatGroup({ name, memberIds: [...picked] });
@@ -45,7 +63,8 @@ export function GroupModal({ open, onClose, me, people }: { open: boolean; onClo
     router.refresh();
   }
 
-  const slug = slugGroupName(name);
+  const hint = groupNameHint(name, taken);
+  const nameError = touched || name.trim().length > 1 ? hint.error : null;
   return (
     <Modal
       open={open}
@@ -70,6 +89,9 @@ export function GroupModal({ open, onClose, me, people }: { open: boolean; onClo
           autoFocus
           value={name}
           maxLength={60}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby="gName-hint"
+          onBlur={() => setTouched(true)}
           onChange={(e) => {
             setName(e.target.value);
             setError(null);
@@ -78,8 +100,8 @@ export function GroupModal({ open, onClose, me, people }: { open: boolean; onClo
           placeholder="For example GBP sprint"
         />
       </label>
-      <p className="small muted" style={{ margin: '4px 0 12px' }}>
-        {slug ? `Shows as #${slug}` : 'Letters, numbers and hyphens'}
+      <p id="gName-hint" className={nameError ? 'err small' : 'small muted'} aria-live="polite" style={{ margin: '4px 0 12px' }}>
+        {nameError ?? hint.note}
       </p>
       <div className="small muted" style={{ marginBottom: 6 }}>
         Members
@@ -109,7 +131,7 @@ export function GroupModal({ open, onClose, me, people }: { open: boolean; onClo
           );
         })}
       </div>
-      {error ? (
+      {error && error !== nameError ? (
         <p className="err" role="alert" style={{ marginTop: 10 }}>
           {error}
         </p>

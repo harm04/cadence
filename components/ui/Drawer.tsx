@@ -1,9 +1,10 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useDialogFocus, useEscape } from './useEscape';
-import { usePresence } from './usePresence';
+import { usePresence, useIsClient } from './usePresence';
 import { cx } from './cx';
 
 export interface DrawerProps {
@@ -52,9 +53,10 @@ export function Drawer({
   const ref = useDialogFocus(open, false);
   useEscape(open, onClose);
   const presence = usePresence(open, 220);
-  if (!presence.mounted) return null;
+  const client = useIsClient();
+  if (!presence.mounted || !client) return null;
   const showScrim = variant === 'task' || !besideTaskDrawer;
-  return (
+  return createPortal(
     <>
       {showScrim ? <div className="drawer-scrim" data-state={presence.state} aria-hidden="true" /> : null}
       <aside
@@ -83,6 +85,7 @@ export function Drawer({
         <div className={cx('dr-b', bodyClassName)}>{children}</div>
         {footer ? <div className={footerClassName ?? 'dr-f'}>{footer}</div> : null}
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }

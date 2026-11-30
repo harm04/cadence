@@ -72,7 +72,12 @@ export function BlockersCard({ rows, clients, team, editor, title }: Props) {
         <span id="t-blk">{title}</span>
         <span className="cnt2">{rows.length}</span>
         <span className="flex-1" />
-        <Button variant="quiet" size="sm" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
+        <Button variant="quiet" size="sm" onClick={() => {
+            setAdding((v) => !v);
+            setError(null);
+          }}
+          aria-expanded={adding}
+        >
           {adding ? 'Cancel' : 'Add blocker'}
         </Button>
       </div>
@@ -86,7 +91,12 @@ export function BlockersCard({ rows, clients, team, editor, title }: Props) {
             className="inp"
             value={blockedBy}
             maxLength={300}
-            onChange={(e) => setBlockedBy(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'blkErr' : undefined}
+            onChange={(e) => {
+              setBlockedBy(e.target.value);
+              setError(null);
+            }}
             placeholder="Waiting for menu photos from the client"
           />
           <div className="blk-row">
@@ -116,11 +126,11 @@ export function BlockersCard({ rows, clients, team, editor, title }: Props) {
             </span>
             <span className="flex-1" />
             <Button type="submit" variant="primary" size="sm" disabled={busy === 'add'}>
-              Add
+              {busy === 'add' ? 'Adding' : 'Add'}
             </Button>
           </div>
           {error ? (
-            <p className="err" role="alert">
+            <p className="err" role="alert" id="blkErr">
               {error}
             </p>
           ) : null}

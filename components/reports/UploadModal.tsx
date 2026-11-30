@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { cx } from '@/components/ui/cx';
 import { saveReport } from '@/lib/actions/reports';
 import { getBrowserClient } from '@/lib/supabase/client';
+import type { ReportRow } from './ReportsView';
 
 const TYPES = ['Monthly SEO report', 'Monthly SEO + GBP', 'GBP insights', 'Website audit'] as const;
 const MAX = 20 * 1024 * 1024;
@@ -14,7 +15,8 @@ const MAX = 20 * 1024 * 1024;
 interface Props {
   open: boolean;
   onClose: () => void;
-  onSaved: (id: string, hidden: boolean, clientName: string) => void;
+  /** The saved row, so the list shows it at once (QA item 17). */
+  onSaved: (row: ReportRow) => void;
   clients: Array<{ id: string; code: string; name: string }>;
   clientId: string | null;
   months: Array<{ key: string; label: string }>;
@@ -33,8 +35,11 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opening) return;
     setClient(clientId ?? clients[0]?.id ?? '');
     setMonth(months[0]?.key ?? '');
     setType(TYPES[0]);
@@ -88,7 +93,21 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
       if (storagePath) await getBrowserClient()?.storage.from('client-reports').remove([storagePath]);
       return setError(res.fieldErrors ? (Object.values(res.fieldErrors)[0] ?? res.error) : res.error);
     }
-    onSaved(res.data.id, hidden, c.name);
+    onSaved({
+      id: res.data.id,
+      clientId: c.id,
+      clientName: c.name,
+      clientCode: c.code,
+      month: months.find((m) => m.key === month)?.label ?? month,
+      monthKey: month,
+      type,
+      uploaded: new Date().toISOString(),
+      status: 'Ready',
+      fileName: file ? file.name : null,
+      driveUrl: file ? null : link.trim(),
+      hasFile: Boolean(file),
+      hidden,
+    });
   }
 
   return (
@@ -111,7 +130,7 @@ export function UploadModal({ open, onClose, onSaved, clients, clientId, months 
       <div className="grid grid-cols-3 gap-3">
         <label className="fl">
           Client
-          <select className="inp" value={client} onChange={(e) => setClient(e.target.value)}>
+          <select className="inp" aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)}>
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

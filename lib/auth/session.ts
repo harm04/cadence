@@ -24,10 +24,11 @@ export const getCurrentStaff = cache(async (): Promise<StaffUser | null> => {
   await cookies(); // per-request: never prerender a signed-in view
   if (!getPublicEnv()) return null;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  // Verified token claims: no extra Auth round trip when the project uses asymmetric signing keys.
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  if (!userId) return null;
+  const user = { id: userId };
 
   const [{ data: profile }, { data: assignments }] = await Promise.all([
     supabase

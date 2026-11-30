@@ -62,7 +62,8 @@ export async function loadWeeklyLinks(): Promise<ActionResult<WeeklyLinkBlock[]>
 }
 
 /** "+ Add this week's": a new block at the top with one empty row. */
-export async function addThisWeek(): Promise<ActionResult<{ id: string; label: string }>> {
+/** Adds the next week with one starter row and returns the block, so the page shows it at once (QA item 17). */
+export async function addThisWeek(): Promise<ActionResult<WeeklyLinkBlock>> {
   try {
     const user = await requireStaffAction();
     assertCan(user, 'weeklyLinks.edit');
@@ -78,16 +79,26 @@ export async function addThisWeek(): Promise<ActionResult<{ id: string; label: s
       .select('id')
       .single();
     if (error) return dbError(error);
-    const { error: rowError } = await supabase.from('weekly_links').insert({
-      week_id: data.id,
-      week_label: block.label,
-      client_type: 'Restaurant',
-      task_name: 'Image Submission',
-      sort_order: 1,
-      updated_by: user.id,
-    });
+    const { data: row, error: rowError } = await supabase
+      .from('weekly_links')
+      .insert({
+        week_id: data.id,
+        week_label: block.label,
+        client_type: 'Restaurant',
+        task_name: 'Image Submission',
+        sort_order: 1,
+        updated_by: user.id,
+      })
+      .select('id, client_type, task_name')
+      .single();
     if (rowError) return dbError(rowError);
-    return ok({ id: data.id, label: block.label });
+    return ok({
+      id: data.id,
+      label: block.label,
+      start: block.start,
+      end: block.end,
+      rows: [{ id: row.id, clientType: row.client_type, task: row.task_name, platforms: '', keywords: '', topics: '' }],
+    });
   } catch (err) {
     return fromUnknownError(err);
   }

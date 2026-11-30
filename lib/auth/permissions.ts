@@ -82,6 +82,7 @@ export interface ActionResources {
   'clients.assign': undefined;
   'reports.view': undefined;
   'reports.manage': undefined;
+  'reports.delete': undefined;
   'weeklyMessages.generate': undefined;
   'weeklyMessages.send': undefined;
   'portalPreview.view': undefined;
@@ -188,6 +189,8 @@ export function can<A extends Action>(user: Actor | null | undefined, action: A,
       const r = resource as TrackerEntryResource;
       return admin || (user.isLead && isAssigned(user, r.clientId));
     }
+    case 'reports.delete':
+      return admin || user.isLead;
     case 'weekly.viewAll':
       return admin || user.isLead;
     case 'weekly.view': {

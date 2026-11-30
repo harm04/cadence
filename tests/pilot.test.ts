@@ -74,3 +74,31 @@ describe('pilot name matching', () => {
     expect(splitClientTask('Cedar Hill Kitchen GBP Posts', cs, ts)).toEqual({ client: 'Cedar Hill Kitchen', task: 'GBP Posts' });
   });
 });
+
+describe('QA items 15 and 26: data questions and the bubble label', () => {
+  it('answers simple counts from the database without an AI key', () => {
+    expect(parseIntent('How many clients do we have?')).toEqual({ name: 'get_counts', args: { what: 'clients' } });
+    expect(parseIntent('how many active tasks')).toEqual({ name: 'get_counts', args: { what: 'tasks' } });
+    expect(parseIntent('How many team members are there?')).toEqual({ name: 'get_counts', args: { what: 'team' } });
+    expect(parseIntent('number of phases')).toEqual({ name: 'get_counts', args: { what: 'phases' } });
+    expect(parseIntent('How many tasks are overdue?')?.name).toBe('get_overdue');
+  });
+  it('reads "how is X doing" as a client summary but not a risk question', () => {
+    expect(parseIntent('How is Demo Client 1 doing?')).toEqual({ name: 'get_client_summary', args: { client: 'Demo Client 1' } });
+    expect(parseIntent('status of PXL-001')).toEqual({ name: 'get_client_summary', args: { client: 'PXL-001' } });
+    expect(parseIntent('show me broken links')?.name).toBe('get_broken_links');
+  });
+  it('help text lists capabilities without example names or numbers', async () => {
+    const { PILOT_HELP, PILOT_NOT_CONFIGURED } = await import('@/lib/pilot/intent');
+    expect(PILOT_HELP).not.toMatch(/\d|Northshore|Harbor|Maplewood/);
+    expect(PILOT_NOT_CONFIGURED).toMatch(/Admin/);
+    expect(TOOL_NAMES).toContain('get_counts');
+    expect(PILOT_TOOLS.map((t) => t.function.name)).toContain('get_client_summary');
+  });
+  it('the user bubble does not reuse the sidebar ".me" class', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('components/shell/PilotDrawer.tsx', 'utf8');
+    expect(src).not.toMatch(/'me' : 'bot'/);
+    expect(readFileSync('app/globals.css', 'utf8')).not.toMatch(/\.ai-msg\.me\b/);
+  });
+});

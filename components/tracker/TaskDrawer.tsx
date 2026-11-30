@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, Lock, Plus, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -28,6 +28,7 @@ import { formatDay, formatTimeIst } from '@/lib/domain/dates';
 import { STATUS_OPTIONS, statusClass } from '@/lib/status';
 import { describeActivity, httpLabel, linkIsOk, type EntryDetail } from '@/lib/tracker/detail';
 import { weeklyTableLabel, type CellStatus } from '@/lib/tracker/model';
+import type { DetailPatch, MutateCell } from './TrackerView';
 
 interface TaskDrawerProps {
   open: boolean;
@@ -35,8 +36,8 @@ interface TaskDrawerProps {
   loading: boolean;
   error: string | null;
   onClose: () => void;
-  /** Called with fresh data after every successful change. */
-  onChanged: (detail: EntryDetail) => void;
+  /** Shows a change at once (optimistic), saves it, and applies the newest server answer. */
+  onMutate: MutateCell;
 }
 
 const STATUS_MENU: ReadonlyArray<{ value: CellStatus; label: string; help: string }> = [
@@ -51,16 +52,18 @@ function stamp(iso: string): string {
 }
 
 /** Jira-style task drawer, 452px on the right (spec 2.6). */
-export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }: TaskDrawerProps) {
+export function TaskDrawer({ open, detail, loading, error, onClose, onMutate }: TaskDrawerProps) {
   const { actor, user } = useShell();
   const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(0);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [sending, setSending] = useState<Array<{ key: number; message: string }>>([]);
+  const sendKey = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = usePresence(menuOpen, 140);
   const [adding, setAdding] = useState(false);
   const [newLink, setNewLink] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
   const [notes, setNotes] = useState('');
   const [comment, setComment] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -73,6 +76,7 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
     setNewLink('');
     setLinkError(null);
     setComment('');
+    setSending([]);
   }, [entryId]);
   useEffect(() => {
     setNotes(detail?.entry.notes ?? '');
@@ -88,20 +92,31 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
     return () => document.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
 
-  function run(fn: () => Promise<ActionResult<EntryDetail>>, success?: string, onFail?: (message: string) => void, done?: () => void) {
-    startTransition(async () => {
-      const res = await fn();
-      done?.();
-      if (res.ok) {
-        onChanged(res.data);
-        if (success) toast(success);
-      } else if (onFail) {
-        onFail(res.fieldErrors?.url ?? res.error);
-      } else {
-        toast(res.error, { tone: 'error', duration: 6000 });
-      }
-    });
+  /**
+   * One drawer change (QA item 4): the screen updates at once, the save runs,
+   * and only the newest answer for this cell is applied. A failure puts the
+   * cell back and says why.
+   */
+  async function change(
+    fn: () => Promise<ActionResult<EntryDetail>>,
+    opts: { optimistic?: DetailPatch; success?: string; onFail?: (message: string) => void } = {},
+  ): Promise<boolean> {
+    setSaving((n) => n + 1);
+    const res = await onMutate(fn, opts.optimistic);
+    setSaving((n) => Math.max(0, n - 1));
+    if (res.ok) {
+      if (res.latest && opts.success) toast(opts.success);
+      return true;
+    }
+    const message = res.fieldErrors?.url ?? res.error;
+    if (opts.onFail) opts.onFail(message);
+    else if (res.latest) toast(message, { tone: 'error', duration: 6000 });
+    return false;
   }
+
+  const patchEntry =
+    (p: Partial<EntryDetail['entry']>): DetailPatch =>
+    (d) => ({ ...d, entry: { ...d.entry, ...p } });
 
   const title = detail ? detail.task.title : loading ? 'Loading task' : 'Task';
   const eyebrow = detail ? (
@@ -131,11 +146,13 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
   const canLead = can(actor, 'tracker.setLeadApproval', resource);
   const canAddLink = can(actor, 'evidence.add', { kind: 'trackerEntry', ...resource });
   const leadOk = task.skipsLead || entry.leadApproval === 'Approved';
-  const busy = pending;
 
   function pickStatus(status: CellStatus) {
     setMenuOpen(false);
-    run(() => setTrackerStatus({ entryId: entry.id, status }), status ? `Status set to ${status}` : 'Status cleared');
+    void change(() => setTrackerStatus({ entryId: entry.id, status }), {
+      optimistic: patchEntry({ status }),
+      success: status ? `Status set to ${status}` : 'Status cleared',
+    });
   }
 
   function onMenuKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -153,42 +170,49 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
     }
   }
 
-  function submitLink() {
+  async function submitLink() {
     const url = newLink.trim();
-    if (!url) return;
+    if (!url || linkBusy) return;
     setLinkError(null);
-    setChecking(true);
-    run(
-      () => addEvidenceLink({ entryId: entry.id, url }),
-      'Proof link added',
-      (message) => setLinkError(message),
-      () => setChecking(false),
-    );
-    setNewLink('');
-    setAdding(false);
+    setLinkBusy(true);
+    // The typed link stays in the box until it is saved, so a rejected link can be fixed (QA item 21).
+    const ok = await change(() => addEvidenceLink({ entryId: entry.id, url }), {
+      success: 'Proof link added · checking it now',
+      onFail: (message) => setLinkError(message),
+    });
+    setLinkBusy(false);
+    if (ok) {
+      setNewLink('');
+      setAdding(false);
+    }
   }
 
-  function submitComment() {
+  async function submitComment() {
     const message = comment.trim();
     if (!message) return;
-    run(() => addComment({ entryId: entry.id, message }));
+    // The comment shows at once as "Sending"; the box clears so Enter cannot send it twice.
+    const key = ++sendKey.current;
+    setSending((s) => [...s, { key, message }]);
     setComment('');
+    const ok = await change(() => addComment({ entryId: entry.id, message }));
+    setSending((s) => s.filter((x) => x.key !== key));
+    if (!ok) setComment((c) => c || message);
   }
 
   function saveNotesIfChanged() {
     if (!isAdmin) return;
     if ((entry.notes ?? '') === notes.trim()) return;
-    run(() => saveNotes({ entryId: entry.id, notes }), 'Notes saved');
+    void change(() => saveNotes({ entryId: entry.id, notes }), { optimistic: patchEntry({ notes: notes.trim() || null }), success: 'Notes saved' });
   }
 
   const footer = isAdmin ? (
     <>
-      <Button variant="quiet" disabled={busy || entry.status === 'Due'} onClick={() => pickStatus('Due')}>
+      <Button variant="quiet" disabled={entry.status === 'Due'} onClick={() => pickStatus('Due')}>
         Mark it as due
       </Button>
       <Button
         variant="quiet"
-        disabled={busy || entry.status === 'NA'}
+        disabled={entry.status === 'NA'}
         onClick={() => pickStatus('NA')}
         title="Sets this cell to NA, which removes it from the weekly tables"
       >
@@ -197,9 +221,14 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
       <div className="flex-1" />
       <Button
         variant="primary"
-        disabled={busy || entry.adminApproval === 'Approved' || !leadOk}
+        disabled={entry.adminApproval === 'Approved' || !leadOk}
         title={leadOk ? 'Admin approval. Marks the Tracker Done.' : 'Needs Lead approval first'}
-        onClick={() => run(() => setAdminApproval({ entryId: entry.id, value: 'Approved' }), 'Approved. Tracker marked Done.')}
+        onClick={() =>
+          void change(() => setAdminApproval({ entryId: entry.id, value: 'Approved' }), {
+            optimistic: patchEntry({ adminApproval: 'Approved', status: 'Done' }),
+            success: 'Approved. Tracker marked Done.',
+          })
+        }
       >
         {'Approve → Done'}
       </Button>
@@ -218,14 +247,18 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
           className={cx('stbtn', statusClass(entry.status))}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          disabled={!isAdmin || busy}
+          disabled={!isAdmin}
           onClick={() => setMenuOpen((o) => !o)}
           aria-label={`Tracker status: ${entry.status ?? 'Not marked'}`}
         >
           {entry.status ?? 'Not marked'}
           {isAdmin ? <ChevronDown size={11} strokeWidth={3} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
         </button>
-        {isAdmin ? <span className="text-[11.5px] text-muted">Click to change status</span> : null}
+        {isAdmin ? (
+          <span className="text-[11.5px] text-muted" role="status">
+            {saving > 0 ? 'Saving' : 'Click to change status'}
+          </span>
+        ) : null}
         {menu.mounted ? (
           <div className="stmenu pop" data-state={menu.state} role="menu" ref={menuRef} onKeyDown={onMenuKey}>
             {STATUS_MENU.map((m) => (
@@ -271,10 +304,14 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
             value={entry.leadApproval}
             options={STATUS_OPTIONS.lead}
             label="Lead approval"
-            disabled={!canLead || busy}
-            onChange={(v) =>
-              run(() => setLeadApproval({ entryId: entry.id, value: v as 'Pending' | 'Approved' | 'Redo' | null }), 'Lead approval saved')
-            }
+            disabled={!canLead}
+            onChange={(v) => {
+              const value = v as 'Pending' | 'Approved' | 'Redo' | null;
+              void change(() => setLeadApproval({ entryId: entry.id, value }), {
+                optimistic: patchEntry({ leadApproval: value }),
+                success: 'Lead approval saved',
+              });
+            }}
           />
           {task.skipsLead ? <span className="text-[11.5px] text-muted">Not needed: owned by Admin</span> : null}
           {entry.leadApprovedBy ? <span className="text-[11.5px] text-muted">by {entry.leadApprovedBy}</span> : null}
@@ -285,10 +322,14 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
             value={entry.adminApproval}
             options={STATUS_OPTIONS.admin}
             label="Admin approval"
-            disabled={!isAdmin || busy}
-            onChange={(v) =>
-              run(() => setAdminApproval({ entryId: entry.id, value: v as 'Approved' | 'Redo' | null }), 'Admin approval saved')
-            }
+            disabled={!isAdmin}
+            onChange={(v) => {
+              const value = v as 'Approved' | 'Redo' | null;
+              void change(() => setAdminApproval({ entryId: entry.id, value }), {
+                optimistic: patchEntry(value === 'Approved' ? { adminApproval: value, status: 'Done' } : { adminApproval: value }),
+                success: 'Admin approval saved',
+              });
+            }}
           />
           <span className="text-[11.5px] text-muted">{leadOk ? 'Approved marks the Tracker Done' : 'Needs Lead approval first'}</span>
         </div>
@@ -297,12 +338,12 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
           <Toggle
             checked={entry.clientVisible}
             label={`Show on the ${client.name} portal`}
-            disabled={!isAdmin || busy}
+            disabled={!isAdmin}
             onChange={(visible) =>
-              run(
-                () => setClientVisible({ entryId: entry.id, visible }),
-                visible ? `Shown on the ${client.name} portal when Done` : `Hidden from the ${client.name} portal`,
-              )
+              void change(() => setClientVisible({ entryId: entry.id, visible }), {
+                optimistic: patchEntry({ clientVisible: visible }),
+                success: visible ? `Shown on the ${client.name} portal when Done` : `Hidden from the ${client.name} portal`,
+              })
             }
           />
           <span className="text-[11.5px] text-muted">
@@ -337,8 +378,12 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
                   className="rm"
                   aria-label={`Remove link ${l.url}`}
                   title="Remove link"
-                  disabled={busy}
-                  onClick={() => run(() => removeEvidenceLink({ linkId: l.id }), 'Proof link removed')}
+                  onClick={() =>
+                    void change(() => removeEvidenceLink({ linkId: l.id }), {
+                      optimistic: (d) => ({ ...d, links: d.links.filter((x) => x.id !== l.id) }),
+                      success: 'Proof link removed',
+                    })
+                  }
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
@@ -357,11 +402,17 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
                 value={newLink}
                 placeholder="Paste a proof link and press Enter"
                 aria-label="New proof link"
-                onChange={(e) => setNewLink(e.target.value)}
+                aria-invalid={linkError ? true : undefined}
+                aria-describedby={linkError ? 'drawer-link-error' : undefined}
+                readOnly={linkBusy}
+                onChange={(e) => {
+                  setNewLink(e.target.value);
+                  setLinkError(null);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    submitLink();
+                    void submitLink();
                   }
                   if (e.key === 'Escape') {
                     e.stopPropagation();
@@ -369,10 +420,18 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
                   }
                 }}
               />
-              <Button size="sm" variant="primary" disabled={busy || !newLink.trim()} onClick={submitLink}>
-                Add
+              <Button size="sm" variant="primary" disabled={linkBusy || !newLink.trim()} onClick={() => void submitLink()}>
+                {linkBusy ? 'Adding' : 'Add'}
               </Button>
-              <Button size="sm" variant="quiet" onClick={() => setAdding(false)}>
+              <Button
+                size="sm"
+                variant="quiet"
+                disabled={linkBusy}
+                onClick={() => {
+                  setAdding(false);
+                  setLinkError(null);
+                }}
+              >
                 Cancel
               </Button>
             </div>
@@ -382,7 +441,6 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
               variant="quiet"
               className="linkadd"
               icon={<Plus size={12} aria-hidden="true" />}
-              disabled={busy}
               onClick={() => {
                 setLinkError(null);
                 setAdding(true);
@@ -392,13 +450,8 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
             </Button>
           )
         ) : null}
-        {checking ? (
-          <div className="text-[11.5px] text-muted" role="status">
-            Checking the link and saving it.
-          </div>
-        ) : null}
         {linkError ? (
-          <div className="err" role="alert">
+          <div className="err" role="alert" id="drawer-link-error">
             {linkError}
           </div>
         ) : null}
@@ -426,15 +479,27 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onChanged }:
           maxLength={2000}
           onChange={(e) => setComment(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              submitComment();
+              void submitComment();
             }
           }}
         />
+        <Button size="sm" disabled={!comment.trim()} onClick={() => void submitComment()}>
+          Send
+        </Button>
       </div>
       <div>
-        {activity.length === 0 ? <div className="text-[11.5px] text-muted">No activity yet.</div> : null}
+        {activity.length === 0 && sending.length === 0 ? <div className="text-[11.5px] text-muted">No activity yet.</div> : null}
+        {sending.map((p) => (
+          <div key={`s${p.key}`} className="act pending" aria-busy="true">
+            <Avatar name={user.shortName} color={user.avatarColor} size="sm" />
+            <div className="min-w-0">
+              <b>{user.shortName}</b> commented <b className="msg font-normal">&quot;{p.message}&quot;</b>
+              <small>Sending</small>
+            </div>
+          </div>
+        ))}
         {activity.map((a) => {
           const d = describeActivity(a);
           const who = a.actor ?? 'System';

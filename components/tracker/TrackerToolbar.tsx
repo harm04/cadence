@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Segmented, type SegmentOption } from '@/components/ui/Segmented';
-import type { Grid, StatusCounts, StatusFilter, TrackerFilters } from '@/lib/tracker/model';
+import { allCount, type Grid, type StatusCounts, type StatusFilter, type TrackerFilters } from '@/lib/tracker/model';
 
 export interface TeamOption {
   id: string;
@@ -58,7 +58,7 @@ export function TrackerToolbar({
   onCollapseAll,
 }: TrackerToolbarProps) {
   const options: SegmentOption<StatusFilter>[] = [
-    { value: 'All', label: 'All tasks', count: grid.tasks.length },
+    { value: 'All', label: 'All', count: allCount(counts), title: 'Every cell in view: Done, Due, NA and Not marked' },
     { value: 'Done', label: 'Done', count: counts.Done, dot: 'done' },
     { value: 'Due', label: 'Due', count: counts.Due, dot: 'due' },
     { value: 'NA', label: 'NA', count: counts.NA, dot: 'na' },

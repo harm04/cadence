@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 /** How long to keep an exiting surface mounted. Zero when the user prefers reduced motion. */
 export function motionWait(ms: number): number {
@@ -24,4 +24,15 @@ export function usePresence(open: boolean, ms = 180): { mounted: boolean; state:
   }, [open, ms]);
 
   return { mounted: open || mounted, state: open ? 'open' : 'closed' };
+}
+
+const noop = () => () => {};
+
+/** True after hydration in the browser, false during server render. Safe for portals. */
+export function useIsClient(): boolean {
+  return useSyncExternalStore(
+    noop,
+    () => true,
+    () => false,
+  );
 }

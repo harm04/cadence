@@ -5,7 +5,10 @@ import { useRouter } from 'next/navigation';
 import { StatusChip } from '@/components/ui/StatusChip';
 import { useToast } from '@/components/ui/Toast';
 import { useShell } from '@/components/shell/ShellContext';
-import { getEntryDetail, loadTrackerGrid, setCellStatus } from '@/lib/actions/tracker';
+import { loadTrackerGrid, setCellStatus } from '@/lib/actions/tracker';
+import type { ActionResult } from '@/lib/actions/result';
+import { DetailCache } from '@/lib/tracker/fetchDetail';
+import { rememberClient } from '@/lib/lastClient';
 import { can } from '@/lib/auth/permissions';
 import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 import type { EntryDetail } from '@/lib/tracker/detail';
@@ -34,9 +37,16 @@ interface TrackerViewProps {
    * cell's drawer. ?task=TASK-046 alone (search) scrolls to that task's column.
    */
   initialCell: { clientCode: string | null; taskCode: string } | null;
-  /** ?filter=overdue from Today. */
-  initialStatus?: 'Overdue' | null;
+  /** Filters from the URL (?status=Due&phase=2&owner=..&client=PXL-001&months=1&window=any, or ?filter=overdue from Today). */
+  initialFilters?: Partial<TrackerFilters>;
 }
+
+/** What a drawer change does on the screen before the server answers. */
+export type DetailPatch = (d: EntryDetail) => EntryDetail;
+export type MutateCell = (
+  fn: () => Promise<ActionResult<EntryDetail>>,
+  optimistic?: DetailPatch,
+) => Promise<ActionResult<EntryDetail> & { latest: boolean }>;
 
 /** Patches one cell of the grid without rebuilding the rest. */
 function patchCell(grid: Grid, clientId: string, taskId: string, patch: { status?: CellStatus; proof?: boolean; visible?: boolean }): Grid {
@@ -64,6 +74,21 @@ function patchCell(grid: Grid, clientId: string, taskId: string, patch: { status
   return { ...grid, clients };
 }
 
+/** Writes the filters into the URL (QA item 24) so a reload or a shared link keeps them. */
+function setFilterUrl(filters: TrackerFilters, grid: Grid) {
+  const url = new URL(window.location.href);
+  const put = (k: string, v: string | null) => (v === null ? url.searchParams.delete(k) : url.searchParams.set(k, v));
+  url.searchParams.delete('filter');
+  put('status', filters.status === 'All' ? null : filters.status);
+  put('months', filters.monthChecks ? '1' : null);
+  put('phase', filters.phaseSeq === null ? null : String(filters.phaseSeq));
+  put('owner', filters.ownerId);
+  const ci = filters.clientId === null ? undefined : grid.clientIndexById.get(filters.clientId);
+  put('in', ci === undefined ? null : (grid.clients[ci]?.code ?? null));
+  put('window', filters.window === 'any' ? 'any' : null);
+  window.history.replaceState(window.history.state, '', url.toString());
+}
+
 function setUrl(cell: { clientCode: string; taskCode: string } | null) {
   const url = new URL(window.location.href);
   if (cell) {
@@ -77,7 +102,7 @@ function setUrl(cell: { clientCode: string; taskCode: string } | null) {
 }
 
 /** Tracker page (spec 2.5, 2.6, 3.2): filters, virtualized grid, legend and the task drawer. */
-export function TrackerView({ initial, team, initialCell, initialStatus = null }: TrackerViewProps) {
+export function TrackerView({ initial, team, initialCell, initialFilters }: TrackerViewProps) {
   const router = useRouter();
   const { toast } = useToast();
   const { actor, setTaskDrawerOpen } = useShell();
@@ -85,9 +110,17 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
   const gridRef = useRef<TrackerGridHandle>(null);
 
   const [grid, setGrid] = useState<Grid>(() => buildGrid(initial));
-  const [filters, setFilters] = useState<TrackerFilters>(
-    initialStatus ? { ...DEFAULT_FILTERS, status: initialStatus, window: 'any' } : DEFAULT_FILTERS,
-  );
+  const [filters, setFilters] = useState<TrackerFilters>(() => ({ ...DEFAULT_FILTERS, ...initialFilters }));
+  const firstFilters = useRef(true);
+  useEffect(() => {
+    if (firstFilters.current) {
+      firstFilters.current = false;
+      return;
+    }
+    setFilterUrl(filters, grid);
+    // The grid only maps the client id to its code; a grid reload must not rewrite the URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
   // Like v1.01 and the prototype: the first phase open, the rest collapsed.
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set(grid.phases.slice(1).map((p) => p.seq)));
   const [selected, setSelected] = useState<SelectedCell | null>(null);
@@ -96,6 +129,8 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
   const [loadingDetail, setLoadingDetail] = useState(false);
   const selectedRef = useRef<SelectedCell | null>(null);
   selectedRef.current = selected;
+  const detailRef = useRef<EntryDetail | null>(null);
+  detailRef.current = detail;
 
   const rows = useMemo(() => visibleClients(grid, filters), [grid, filters]);
   const columns = useMemo(() => buildColumns(grid, collapsed, filters.phaseSeq), [grid, collapsed, filters.phaseSeq]);
@@ -116,21 +151,92 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
     if (sel && sel.clientId === d.client.id && sel.taskId === d.task.id) setDetail(d);
   }, []);
 
+  // Stale-response guard (QA items 5 and 8). Every local change to a cell bumps its
+  // sequence number; a server answer or a fetch that started before the newest
+  // change is dropped, and Realtime echoes are ignored while a change is in flight.
+  const cache = useRef(new DetailCache());
+  const cellSeq = useRef(new Map<string, number>());
+  const inflight = useRef(new Map<string, number>());
+  const seqOf = (clientId: string, taskId: string) => cellSeq.current.get(DetailCache.key(clientId, taskId)) ?? 0;
+
   const fetchDetail = useCallback(
-    async (clientId: string, taskId: string) => {
-      const res = await getEntryDetail({ clientId, taskId });
+    async (clientId: string, taskId: string, opts: { quiet?: boolean } = {}) => {
+      const startSeq = seqOf(clientId, taskId);
+      const res = await cache.current.load(clientId, taskId);
+      if (seqOf(clientId, taskId) !== startSeq) return;
       const sel = selectedRef.current;
-      if (!sel || sel.clientId !== clientId || sel.taskId !== taskId) return;
+      const isSelected = sel?.clientId === clientId && sel?.taskId === taskId;
       if (res.ok) {
-        setDetailError(null);
+        if (isSelected) setDetailError(null);
         applyDetail(res.data);
-      } else {
+      } else if (isSelected && !opts.quiet) {
         setDetailError(res.error);
       }
-      setLoadingDetail(false);
+      if (isSelected) setLoadingDetail(false);
     },
     [applyDetail],
   );
+
+  const runCellChange = useCallback(
+    async (
+      clientId: string,
+      taskId: string,
+      fn: () => Promise<ActionResult<EntryDetail>>,
+    ): Promise<ActionResult<EntryDetail> & { latest: boolean }> => {
+      const k = DetailCache.key(clientId, taskId);
+      const seq = (cellSeq.current.get(k) ?? 0) + 1;
+      cellSeq.current.set(k, seq);
+      cache.current.drop(clientId, taskId);
+      inflight.current.set(k, (inflight.current.get(k) ?? 0) + 1);
+      let res: ActionResult<EntryDetail>;
+      try {
+        res = await fn();
+      } catch {
+        res = { ok: false, error: 'Could not reach the server. Check your connection and try again.' };
+      } finally {
+        inflight.current.set(k, Math.max(0, (inflight.current.get(k) ?? 1) - 1));
+      }
+      const latest = cellSeq.current.get(k) === seq;
+      if (latest) {
+        if (res.ok) {
+          cache.current.put(res.data);
+          applyDetail(res.data);
+        } else {
+          // Put the cell back to what the database holds.
+          void fetchDetail(clientId, taskId, { quiet: true });
+        }
+      }
+      return { ...res, latest };
+    },
+    [applyDetail, fetchDetail],
+  );
+
+  /** For the drawer: shows the change at once, then saves it. */
+  const mutateSelected = useCallback<MutateCell>(
+    async (fn, optimistic) => {
+      const sel = selectedRef.current;
+      if (!sel) return { ok: false, error: 'Open a task first.', latest: true };
+      const d = detailRef.current;
+      if (optimistic && d && d.client.id === sel.clientId && d.task.id === sel.taskId) {
+        const next = optimistic(d);
+        setDetail(next);
+        setGrid((g) =>
+          patchCell(g, sel.clientId, sel.taskId, { status: next.entry.status, visible: next.entry.clientVisible, proof: next.links.length > 0 }),
+        );
+      }
+      return runCellChange(sel.clientId, sel.taskId, fn);
+    },
+    [runCellChange],
+  );
+
+  const prefetchTimer = useRef<number | null>(null);
+  const prefetch = useCallback((clientId: string, taskId: string) => {
+    if (prefetchTimer.current) window.clearTimeout(prefetchTimer.current);
+    prefetchTimer.current = window.setTimeout(() => {
+      if (!cache.current.get(clientId, taskId)) void cache.current.load(clientId, taskId);
+    }, 90);
+  }, []);
+  useEffect(() => () => void (prefetchTimer.current && window.clearTimeout(prefetchTimer.current)), []);
 
   const openCell = useCallback(
     (clientId: string, taskId: string) => {
@@ -139,14 +245,18 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
       const next = { clientId, taskId };
       selectedRef.current = next;
       setSelected(next);
-      setDetail(null);
+      const cached = cache.current.get(clientId, taskId);
+      setDetail(cached);
       setDetailError(null);
-      setLoadingDetail(true);
+      setLoadingDetail(!cached);
       const ci = grid.clientIndexById.get(clientId);
       const ti = grid.taskIndexById.get(taskId);
       const client = ci === undefined ? undefined : grid.clients[ci];
       const task = ti === undefined ? undefined : grid.tasks[ti];
       if (client && task) setUrl({ clientCode: client.code, taskCode: task.code });
+      rememberClient(client?.code);
+      // A cached copy shows at once; a fresh one replaces it a moment later.
+      if (cached) cache.current.drop(clientId, taskId);
       void fetchDetail(clientId, taskId);
     },
     [grid, fetchDetail],
@@ -187,19 +297,16 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
 
   const onSetStatus = useCallback(
     (clientId: string, taskId: string, status: CellStatus) => {
-      const ci = grid.clientIndexById.get(clientId);
-      const ti = grid.taskIndexById.get(taskId);
-      const before = ci === undefined || ti === undefined ? null : (grid.clients[ci]?.statuses[ti] ?? null);
       setGrid((g) => patchCell(g, clientId, taskId, { status }));
-      void setCellStatus({ clientId, taskId, status }).then((res) => {
-        if (res.ok) applyDetail(res.data);
-        else {
-          setGrid((g) => patchCell(g, clientId, taskId, { status: before }));
-          toast(res.error, { tone: 'error', duration: 6000 });
-        }
+      const sel = selectedRef.current;
+      if (sel?.clientId === clientId && sel.taskId === taskId) {
+        setDetail((d) => (d ? { ...d, entry: { ...d.entry, status } } : d));
+      }
+      void runCellChange(clientId, taskId, () => setCellStatus({ clientId, taskId, status })).then((res) => {
+        if (!res.ok && res.latest) toast(res.error, { tone: 'error', duration: 6000 });
       });
     },
-    [grid, applyDetail, toast],
+    [runCellChange, toast],
   );
 
   // Realtime (spec 0.7): status changes patch one cell; proof link changes reload the grid.
@@ -213,7 +320,11 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
       const sel = selectedRef.current;
       if (!sel) return;
       if (detailTimer.current) window.clearTimeout(detailTimer.current);
-      detailTimer.current = window.setTimeout(() => void fetchDetail(sel.clientId, sel.taskId), 400);
+      detailTimer.current = window.setTimeout(() => {
+        if ((inflight.current.get(DetailCache.key(sel.clientId, sel.taskId)) ?? 0) > 0) return;
+        cache.current.drop(sel.clientId, sel.taskId);
+        void fetchDetail(sel.clientId, sel.taskId, { quiet: true });
+      }, 300);
     }
     function reloadGridSoon() {
       if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
@@ -238,6 +349,9 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
           if (!row.client_id || !row.task_id) return;
           const clientId = row.client_id;
           const taskId = row.task_id;
+          cache.current.drop(clientId, taskId);
+          // Our own change is still saving: its answer is the truth, not this echo.
+          if ((inflight.current.get(DetailCache.key(clientId, taskId)) ?? 0) > 0) return;
           setGrid((g) =>
             patchCell(g, clientId, taskId, {
               status: row.status ?? null,
@@ -298,6 +412,7 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
         selected={selected}
         canEdit={canEdit}
         onOpenCell={openCell}
+        onHoverCell={prefetch}
         onSetStatus={onSetStatus}
         onTogglePhase={togglePhase}
         onOpenClient={(code) => router.push(`/clients/${code}`)}
@@ -329,7 +444,7 @@ export function TrackerView({ initial, team, initialCell, initialStatus = null }
         loading={loadingDetail}
         error={detailError}
         onClose={closeDrawer}
-        onChanged={applyDetail}
+        onMutate={mutateSelected}
       />
     </>
   );

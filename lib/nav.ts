@@ -133,7 +133,7 @@ export function headerFor(ctx: HeaderContext): PageHeaderText {
     return ctx.isAdmin
       ? {
           title: 'Weekly tables',
-          subtitle: 'One table per person, same 7 tabs as v1.01 · add as many proof links as needed per task',
+          subtitle: 'One table per person · add as many proof links as needed per task',
         }
       : {
           title: 'My weekly table',
@@ -152,13 +152,10 @@ export function headerFor(ctx: HeaderContext): PageHeaderText {
 /** Pilot prompts per page (spec section 7): 2 to 3 per screen. */
 export function pilotPromptsFor(pathname: string, isAdmin: boolean): string[] {
   const starts = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
-  if (starts('/tracker')) return ['Which tasks are overdue?', 'Mark Northshore Image Submission Done'];
+  if (starts('/tracker')) return ['Which tasks are overdue?', 'How many tasks do we have?'];
   if (starts('/weekly-links')) return ['Any broken proof links?', 'Which tasks are overdue?'];
-  if (starts('/weekly'))
-    return isAdmin
-      ? ['Any broken proof links?', "Add proof link https://example.com to Member 5's Maplewood task"]
-      : ['Add proof link https://example.com to my Maplewood task', 'Add task Instagram Reel for Maplewood to my table'];
-  if (starts('/manage')) return ['Assign Harbor Lights to Member 5', 'Which clients are at risk?'];
+  if (starts('/weekly')) return isAdmin ? ['Any broken proof links?', 'Which tasks are overdue?'] : ['Which tasks are overdue?', 'Any broken proof links?'];
+  if (starts('/manage')) return ['How many clients do we have?', 'How many team members are there?'];
   if (starts('/clients')) return ['Which clients are at risk?', 'Which tasks are overdue?'];
   if (starts('/reports')) return ['Which clients have no report uploaded?', 'Any broken proof links?'];
   if (starts('/chat')) return ['Which tasks are overdue?', 'Any broken proof links?'];

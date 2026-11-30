@@ -165,6 +165,39 @@ export const DEFAULT_FILTERS: TrackerFilters = {
 
 export type StatusCounts = Record<Exclude<StatusFilter, 'All'>, number>;
 
+/** Cells counted by "All": every status bucket, so it adds up with the other chips (QA item 24). */
+export function allCount(c: StatusCounts): number {
+  return c.Done + c.Due + c.NA + c.Empty;
+}
+
+const STATUS_FILTERS: readonly StatusFilter[] = ['All', 'Done', 'Due', 'NA', 'Empty', 'Overdue'];
+
+/**
+ * Filters from the Tracker URL (QA item 24): status, months=1, phase, owner,
+ * in (client code), window=any. ?filter=overdue (links from Today) still works.
+ * Unknown values are ignored.
+ */
+export function filtersFromQuery(
+  q: Record<string, string | undefined>,
+  grid: { clients: ReadonlyArray<{ id: string; client_code?: string; code?: string }>; phases?: ReadonlyArray<{ phase_seq?: number; seq?: number }> },
+): Partial<TrackerFilters> {
+  const out: Partial<TrackerFilters> = {};
+  if (q.filter === 'overdue') {
+    out.status = 'Overdue';
+    out.window = 'any';
+  }
+  if (q.status && (STATUS_FILTERS as readonly string[]).includes(q.status)) out.status = q.status as StatusFilter;
+  if (q.months === '1') out.monthChecks = true;
+  if (q.phase && /^\d{1,4}$/.test(q.phase)) out.phaseSeq = Number(q.phase);
+  if (q.owner && /^[0-9a-f-]{36}$/i.test(q.owner)) out.ownerId = q.owner;
+  if (q.in) {
+    const c = grid.clients.find((x) => (x.client_code ?? x.code) === q.in);
+    if (c) out.clientId = c.id;
+  }
+  if (q.window === 'any') out.window = 'any';
+  return out;
+}
+
 /** Whether a cell is inside the Window filter: its window starts within 14 days. */
 export function inWindow(client: GridClient, task: GridTask, today: string, window: WindowFilter): boolean {
   if (window === 'any') return true;

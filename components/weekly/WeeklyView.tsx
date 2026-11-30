@@ -13,7 +13,9 @@ import { cx } from '@/components/ui/cx';
 import { PageHeader, useShell } from '@/components/shell/ShellContext';
 import { TaskDrawer } from '@/components/tracker/TaskDrawer';
 import { can } from '@/lib/auth/permissions';
-import { getEntryDetail, setAdminApproval, setLeadApproval } from '@/lib/actions/tracker';
+import { setAdminApproval, setLeadApproval } from '@/lib/actions/tracker';
+import { fetchEntryDetail } from '@/lib/tracker/fetchDetail';
+import type { MutateCell } from '@/components/tracker/TrackerView';
 import { deleteMemberTask, getAssignedProjects, loadWeeklyTable, setMemberTaskApproval, updateMemberTask } from '@/lib/actions/weekly';
 import type { ActionResult } from '@/lib/actions/result';
 import { formatDay } from '@/lib/domain/dates';
@@ -72,6 +74,16 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
   const { actor, user, setTaskDrawerOpen } = useShell();
   const { toast } = useToast();
   const [table, setTable] = useState(initial);
+  /** A task just added here: highlighted and scrolled to once it arrives (QA item 17). */
+  const [fresh, setFresh] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fresh) return;
+    const el = document.querySelector(`[data-task="${fresh}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'nearest' });
+    const t = window.setTimeout(() => setFresh(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [fresh, table]);
   const [assigned, setAssigned] = useState(assignedByMember);
   const [, startTransition] = useTransition();
   const memberIds = useMemo(() => current.members.map((m) => m.id), [current]);
@@ -105,10 +117,13 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
+  // Drawer saves bump this; a fetch that started before the newest save is dropped.
+  const drawerSeq = useRef(0);
   const fetchDetail = useCallback(async (clientId: string, taskId: string) => {
-    const res = await getEntryDetail({ clientId, taskId });
+    const startSeq = drawerSeq.current;
+    const res = await fetchEntryDetail(clientId, taskId);
     const sel = selectedRef.current;
-    if (!sel || sel.clientId !== clientId || sel.taskId !== taskId) return;
+    if (!sel || sel.clientId !== clientId || sel.taskId !== taskId || drawerSeq.current !== startSeq) return;
     if (res.ok) {
       setDetail(res.data);
       setDetailError(null);
@@ -132,6 +147,30 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
     selectedRef.current = null;
     setSelected(null);
   }, []);
+  const mutateDrawer = useCallback<MutateCell>(
+    async (fn, optimistic) => {
+      const my = ++drawerSeq.current;
+      if (optimistic) setDetail((d) => (d ? optimistic(d) : d));
+      let res: ActionResult<EntryDetail>;
+      try {
+        res = await fn();
+      } catch {
+        res = { ok: false, error: 'Could not reach the server. Check your connection and try again.' };
+      }
+      const latest = drawerSeq.current === my;
+      if (latest) {
+        if (res.ok) setDetail(res.data);
+        else {
+          const sel = selectedRef.current;
+          if (sel) void fetchDetail(sel.clientId, sel.taskId);
+        }
+      }
+      // The weekly rows (status, proof links) follow the drawer at once.
+      reloadSoon();
+      return { ...res, latest };
+    },
+    [fetchDetail, reloadSoon],
+  );
   useEffect(() => setTaskDrawerOpen(selected !== null), [selected, setTaskDrawerOpen]);
   useEffect(() => () => setTaskDrawerOpen(false), [setTaskDrawerOpen]);
 
@@ -196,7 +235,7 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
 
   const title = `${current.label} · ${monthLabel(month)}`;
   const subtitle = adminTable
-    ? `${rows.length} tasks this month · ${current.label}'s own table (no lead column, as in v1.01)`
+    ? `${rows.length} tasks this month · ${current.label}'s own table`
     : `${rows.length} tasks this month · Approved by Admin only after a lead approves`;
   const ncol = adminTable ? 6 : 7;
 
@@ -289,7 +328,7 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
     const canLead = can(actor, 'weekly.setLeadApproval', resource);
     const canAdmin = can(actor, 'weekly.setAdminApproval', resource);
     return (
-      <tr key={`${inDueList ? 'd' : 'w'}-${r.id}`} className="own">
+      <tr key={`${inDueList ? 'd' : 'w'}-${r.id}`} className={cx('own', fresh === r.id && 'fresh')} data-task={inDueList ? undefined : r.id}>
         <td>
           {canEdit ? (
             <input
@@ -440,7 +479,7 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
         subtitle={
           own && !isAdmin
             ? `Signed in as ${user.shortName} · you can add your own tasks and proof links · approvals are view only`
-            : 'One table per person, same tabs as v1.01 · add as many proof links as needed per task'
+            : 'One table per person · add as many proof links as needed per task'
         }
       />
       <div className="page-head">
@@ -586,7 +625,10 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
       <AddTaskModal
         open={adding}
         onClose={() => setAdding(false)}
-        onAdded={reload}
+        onAdded={(id) => {
+          setFresh(id);
+          reload();
+        }}
         owners={owners}
         clientsFor={clientsFor}
         defaultDue={defaultDue}
@@ -599,10 +641,7 @@ export function WeeklyView({ tabs, showTabs, current, month, months, initial, cl
         loading={loadingDetail}
         error={detailError}
         onClose={closeDrawer}
-        onChanged={(d) => {
-          setDetail(d);
-          reloadSoon();
-        }}
+        onMutate={mutateDrawer}
       />
     </>
   );

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef } from 'react';
+import { useFormStatus } from 'react-dom';
 import { LogOut } from 'lucide-react';
 import { ActiveMark } from '@/components/ui/ActiveMark';
 import { signOutAction } from '@/lib/actions/auth';
@@ -48,14 +49,31 @@ export function Sidebar({ counts }: { counts: ShellCounts }) {
       </nav>
       <div className="me">
         <Avatar name={user.shortName} color={user.avatarColor} />
-        <div>
-          <div className="nm">{user.name}</div>
+        <div className="me-txt">
+          <div className="nm" title={user.name}>
+            {user.name}
+          </div>
           <div className="rl">{roleLabel(actor, user.function)}</div>
         </div>
-        <form action={signOutAction}>
-          <IconButton type="submit" label="Sign out" tooltipSide="top" icon={<LogOut aria-hidden="true" />} />
+        <form action={signOutAction} className="me-out">
+          <SignOutButton />
         </form>
       </div>
     </aside>
+  );
+}
+
+/** Fixed-size sign-out control: it never moves, and it says when it is working (QA item 19). */
+function SignOutButton() {
+  const { pending } = useFormStatus();
+  return (
+    <IconButton
+      type="submit"
+      label={pending ? 'Signing out' : 'Sign out'}
+      tooltipSide="top"
+      disabled={pending}
+      aria-busy={pending || undefined}
+      icon={<LogOut aria-hidden="true" />}
+    />
   );
 }

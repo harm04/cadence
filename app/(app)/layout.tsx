@@ -10,10 +10,10 @@ export const dynamic = 'force-dynamic';
 
 /** Staff layout: top bar, sidebar, Pilot drawer. Every number shown here comes from the database. */
 export default async function StaffLayout({ children }: { children: ReactNode }) {
-  const user = await requireStaff();
   const supabase = await createClient();
-
-  const [clients, tasks, unread] = await Promise.all([
+  // The session check and the shell counts run together (RLS guards the counts).
+  const [user, clients, tasks, unread] = await Promise.all([
+    requireStaff(),
     supabase.from('clients').select('id', { count: 'exact', head: true }).is('archived_at', null),
     supabase.from('tasks_master').select('id', { count: 'exact', head: true }).is('archived_at', null),
     supabase.rpc('my_unread_count'),

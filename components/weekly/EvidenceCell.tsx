@@ -37,11 +37,7 @@ export function EvidenceCell({ target, links, canAdd, canRemove, onChanged }: Ev
       }
       setValue('');
       setAdding(false);
-      toast(
-        res.data.status >= 200 && res.data.status < 300
-          ? 'Proof link added'
-          : `Proof link added · check returned ${httpLabel(res.data.status)}`,
-      );
+      toast('Proof link added · checking it now');
       onChanged();
     });
   }

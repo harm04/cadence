@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { updateSession, withSessionCookies } from '@/lib/supabase/middleware';
 import { isAdminOnlyPath } from '@/lib/nav';
 import { sessionExpired } from '@/lib/portal/limits';
+import { LAST_CLIENT_COOKIE } from '@/lib/lastClient';
 
 /**
  * Route protection (spec section 6):
@@ -26,7 +27,13 @@ function isPortalPath(pathname: string): boolean {
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const { response, user, supabase } = await updateSession(request);
+  const { response, user, supabase, expired } = await updateSession(request);
+  // Server Actions check the session and permissions themselves; skipping the
+  // profile lookup here saves a database round trip on every save.
+  const isAction = request.method === 'POST' && request.headers.has('next-action');
+  // In-app navigations (RSC requests) render pages that call requireStaff/requireCan
+  // themselves, so the profile lookup below only runs on full page loads.
+  const isRscNavigation = request.headers.get('rsc') === '1';
 
   const redirectTo = (path: string) => withSessionCookies(response, NextResponse.redirect(new URL(path, request.url)));
 
@@ -39,7 +46,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isPortalPath(pathname)) {
-    if (!user || !supabase) return redirectTo('/p/sign-in');
+    if (!user || !supabase) return redirectTo(expired ? '/p/sign-in?expired=1' : '/p/sign-in');
     const { data: clientId } = await supabase.rpc('portal_client_id');
     if (!clientId) return redirectTo('/p/sign-in');
     // Portal sessions last 30 days on a device (spec 6), then sign in again.
@@ -53,9 +60,18 @@ export async function middleware(request: NextRequest) {
 
   // Everything else is a staff page.
   if (!user || !supabase) {
+    if (isAction) return response;
     const next = encodeURIComponent(`${pathname}${search}`);
-    return redirectTo(`/sign-in?next=${next}`);
+    // A session that ran out says so, and the page you were on comes back after signing in.
+    return redirectTo(`/sign-in?next=${next}${expired ? '&expired=1' : ''}`);
   }
+  // Remember the client being opened (QA item 16), so /clients and Upload report
+  // start there even if the page is left before it finishes loading.
+  const opened = /^\/clients\/([A-Za-z0-9_-]{1,40})$/.exec(pathname)?.[1];
+  if (opened && !isAction) {
+    response.cookies.set(LAST_CLIENT_COOKIE, opened, { path: '/', maxAge: 60 * 60 * 24 * 30, sameSite: 'lax' });
+  }
+  if (isAction || isRscNavigation) return response;
 
   const { data: staff } = await supabase.from('team_public').select('role, is_active').eq('id', user.id).maybeSingle();
   if (!staff || !staff.is_active) {

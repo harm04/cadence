@@ -70,7 +70,7 @@ export function EntryEditor({ kind, entry, open, onClose }: { kind: Kind; entry:
             Cancel
           </Button>
           <Button variant="primary" onClick={() => void save()} disabled={busy}>
-            Save
+            {busy ? 'Saving' : 'Save'}
           </Button>
         </>
       }
@@ -78,7 +78,11 @@ export function EntryEditor({ kind, entry, open, onClose }: { kind: Kind; entry:
       <label className="fl" htmlFor="entTitle">
         Title
       </label>
-      <input id="entTitle" className="inp" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+      <input id="entTitle" className="inp" value={title} maxLength={120} onChange={(e) => {
+          setTitle(e.target.value);
+          setError(null);
+        }}
+      />
       <label className="fl" htmlFor="entBody" style={{ marginTop: 12 }}>
         {kind === 'checklist' ? 'Items, one per line' : 'Text'}
       </label>
@@ -88,7 +92,10 @@ export function EntryEditor({ kind, entry, open, onClose }: { kind: Kind; entry:
         rows={kind === 'checklist' ? 6 : 4}
         value={body}
         maxLength={2000}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => {
+          setBody(e.target.value);
+          setError(null);
+        }}
       />
       {error ? (
         <p className="err" role="alert">

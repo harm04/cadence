@@ -387,6 +387,7 @@ export type Database = {
       weekly_table: { Args: { p_member_ids: string[]; p_month: string }; Returns: unknown };
       assigned_projects: { Args: { p_user_id: string }; Returns: unknown };
       entry_detail: { Args: { p_client_id: string; p_task_id: string }; Returns: unknown };
+      entry_ref: { Args: { p_entry_id: string }; Returns: unknown };
       my_profile_id: { Args: Record<string, never>; Returns: string | null };
       is_staff: { Args: Record<string, never>; Returns: boolean };
       is_admin: { Args: Record<string, never>; Returns: boolean };

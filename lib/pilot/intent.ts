@@ -5,6 +5,8 @@
  */
 
 export const TOOL_NAMES = [
+  'get_counts',
+  'get_client_summary',
   'get_overdue',
   'get_broken_links',
   'get_at_risk_clients',
@@ -62,12 +64,27 @@ export function parseIntent(raw: string): ToolCall | null {
     return { name: 'add_member_task', args: { title: m[1], client: m[2], member: who, due: m[4] } };
   }
 
+  if (/\bhow many\b/.test(t) && /\boverdue\b/.test(t)) return { name: 'get_overdue', args: {} };
+  // Simple data questions (QA item 15): answered from the database, with or without an AI key.
+  m = /^(?:how many|number of|count(?: of)?|total(?: number of)?)\s+(?:active\s+)?(clients?|customers?|tasks?|team members?|members?|people|staff|users?|phases?)\b/i.exec(t);
+  if (m) return { name: 'get_counts', args: { what: countKind(m[1] ?? '') } };
+  m = /^(?:how is|how's|status of|progress (?:of|for)|summary (?:of|for)|show me)\s+(.+?)(?:\s+doing)?\.?$/i.exec(text);
+  if (m && !/\b(overdue|broken|risk|reports?)\b/i.test(m[1] ?? '')) return { name: 'get_client_summary', args: { client: m[1] } };
+
   if (/\boverdue\b|\blate\b|\bbehind\b/.test(t)) return { name: 'get_overdue', args: {} };
   if (/\bbroken\b|not loading|\b404\b|dead links?/.test(t)) return { name: 'get_broken_links', args: {} };
   if (/\brisk\b|\bat-risk\b/.test(t)) return { name: 'get_at_risk_clients', args: {} };
   if (/\breports?\b/.test(t) && /\b(no|missing|not uploaded|without)\b/.test(t)) return { name: 'get_missing_reports', args: {} };
   if (STATUS.test(t) && /^(mark|set)\b/.test(t)) return null;
   return null;
+}
+
+function countKind(s: string): string {
+  const v = s.toLowerCase();
+  if (/^(clients?|customers?)$/.test(v)) return 'clients';
+  if (/^tasks?$/.test(v)) return 'tasks';
+  if (/^phases?$/.test(v)) return 'phases';
+  return 'team';
 }
 
 function normStatus(s: string): string {
@@ -80,6 +97,10 @@ function normStatus(s: string): string {
 
 /** Tool list for the model (OpenAI function format). It only proposes; the server decides. */
 export const PILOT_TOOLS = [
+  tool('get_counts', 'How many active clients, tasks, phases or team members Cadence has.', { what: 'clients, tasks, phases or team' }, ['what']),
+  tool('get_client_summary', 'One client: Tracker cells Done, Due, NA, not marked and overdue, and who is assigned.', { client: 'Client name or code' }, [
+    'client',
+  ]),
   tool('get_overdue', 'Tracker tasks that are Due more than 7 days past their end date. Optional client name.', {
     client: 'Client name (optional)',
   }),
@@ -131,3 +152,10 @@ export function inventsNumbers(answer: string, question: string): boolean {
   const allowed = new Set(question.match(/\d+/g) ?? []);
   return (answer.match(/\d+/g) ?? []).some((n) => !allowed.has(n));
 }
+
+/** What Pilot can answer without an AI key. Lists capabilities only: no example names or numbers. */
+export const PILOT_HELP =
+  'I can answer from Cadence data: how many clients, tasks, phases or team members there are, how one client is doing, overdue tasks, broken proof links, clients at risk and missing reports. I can also make changes you are allowed to make, such as setting a Tracker status, assigning a client to a team member, adding a proof link or adding a task to a weekly table.';
+
+export const PILOT_NOT_CONFIGURED =
+  'Pilot AI is not configured, so I can only answer the questions I know. An Admin can add a Groq or Gemini key in Manage > Team.';

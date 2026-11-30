@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { todayIst } from '@/lib/domain/dates';
 import { LONG_DASH } from '@/lib/domain/weeklyMessage';
 import { chat, LlmUnavailableError, type LlmMessage } from '@/lib/pilot/llm';
-import { inventsNumbers, parseIntent, PILOT_TOOLS, TOOL_NAMES, type ToolCall, type ToolName } from '@/lib/pilot/intent';
+import { inventsNumbers, parseIntent, PILOT_HELP, PILOT_NOT_CONFIGURED, PILOT_TOOLS, TOOL_NAMES, type ToolCall, type ToolName } from '@/lib/pilot/intent';
 import { runTool, type ToolOutcome } from '@/lib/pilot/tools';
 
 export const dynamic = 'force-dynamic';
@@ -30,8 +30,7 @@ const bodySchema = z.object({
 const LIMIT = 20;
 const WINDOW_MIN = 10;
 
-const HELP =
-  'I can answer from Cadence data: overdue tasks, broken proof links, clients at risk and missing reports. I can also make changes you are allowed to make, for example "Mark Northshore Image Submission Done" or "Assign Harbor Lights to Member 5".';
+const HELP = PILOT_HELP;
 
 export async function POST(request: Request) {
   const user = await getCurrentStaff();
@@ -102,7 +101,11 @@ export async function POST(request: Request) {
     if (!(err instanceof LlmUnavailableError)) console.error('Pilot model call failed', err);
     const intent = parseIntent(message);
     if (intent) calls = [intent];
-    else freeText = `Pilot AI is not connected yet (add a Groq or Gemini key in Manage). ${HELP}`;
+    else
+      freeText =
+        err instanceof LlmUnavailableError
+          ? `${PILOT_NOT_CONFIGURED} ${HELP}`
+          : `Pilot AI did not answer just now. ${HELP}`;
   }
 
   // A model that answers in words is checked for invented numbers; a rule match can still run.

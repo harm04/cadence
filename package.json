@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "db:seed": "tsx scripts/generate-seed.ts",
     "db:users": "tsx scripts/create-users.ts",
-    "test:rls": "bash scripts/rls-test.sh"
+    "test:rls": "bash scripts/rls-test.sh",
+    "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
+    "@playwright/test": "^1.63.0",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

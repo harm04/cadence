@@ -167,8 +167,8 @@ async function evidenceTarget(supabase: Supabase, kind: 'entry' | 'own', id: str
   return task ? { kind: 'memberTask', ownerId: task.ownerId, clientId: task.clientId } : null;
 }
 
-/** "+ Add link" on a weekly row (Tracker cell or own task). The link is checked over HTTP first. */
-export async function addWeeklyLink(input: z.input<typeof linkInput>): Promise<ActionResult<{ status: number }>> {
+/** "+ Add link" on a weekly row (Tracker cell or own task). Saved at once; the HTTP check follows in the background. */
+export async function addWeeklyLink(input: z.input<typeof linkInput>): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = linkInput.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
@@ -184,8 +184,7 @@ export async function addWeeklyLink(input: z.input<typeof linkInput>): Promise<A
       parsed.data.url,
       user.id,
     );
-    if (!res.ok) return res;
-    return ok({ status: res.data.status });
+    return res;
   } catch (err) {
     return fromUnknownError(err);
   }

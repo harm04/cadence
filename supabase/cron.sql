@@ -5,15 +5,25 @@
 -- Each job can also be run by hand: Ops & playbook > Run now (Admin), or
 --   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://APP/api/cron/JOB?force=1
 --
--- Before running, store two secrets in Supabase Vault (SQL editor):
---   select vault.create_secret('https://your-app.vercel.app', 'cadence_app_url');
---   select vault.create_secret('<same value as CRON_SECRET>', 'cadence_cron_secret');
+-- Before running, store two secrets in Supabase Vault: README section 7,
+-- step 3 has a block that creates or updates them. This file is idempotent:
+-- run it again at any time.
 -- Each job POSTs to {APP_URL}/api/cron/{job} with the CRON_SECRET bearer token.
 -- The route applies the IST date guards and writes job_runs.
 -- =====================================================================
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
+
+-- Stop early, with instructions, when the Vault secrets are missing (README section 7, step 3).
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'cadence_app_url')
+     or not exists (select 1 from vault.secrets where name = 'cadence_cron_secret') then
+    raise exception 'Add the Vault secrets cadence_app_url and cadence_cron_secret first (README, Scheduled jobs, step 3), then run this file again.';
+  end if;
+end
+$$;
 
 create or replace function public.call_cron_job(p_job text)
 returns bigint language plpgsql security definer set search_path = '' as $$
@@ -36,11 +46,16 @@ end
 $$;
 revoke execute on function public.call_cron_job(text) from public, anon, authenticated;
 
--- Re-running this file replaces the schedules.
+-- Re-running this file replaces the schedules and removes retired cadence_* ones.
 do $$
 declare
   j record;
+  v_names text[] := array['cadence_nightly_sync', 'cadence_weekend_carry', 'cadence_health_daily',
+                          'cadence_weekly_backup', 'cadence_monthly_archive', 'cadence_portal_refresh'];
 begin
+  for j in select jobname from cron.job where jobname like 'cadence\_%' and not (jobname = any (v_names)) loop
+    perform cron.unschedule(j.jobname);
+  end loop;
   for j in
     select * from (values
       ('cadence_nightly_sync',    '30 12 * * *',    'nightly_sync'),     -- 18:00 IST daily

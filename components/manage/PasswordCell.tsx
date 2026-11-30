@@ -6,14 +6,18 @@ import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { useToast } from '@/components/ui/Toast';
 import { revealPassword, setMemberPassword, suggestPassword } from '@/lib/actions/manage';
+import { copyText } from '@/lib/clipboard';
 
 const MASK = '••••••••••';
 
+type Note = { tone: 'ok' | 'error'; text: string } | null;
+
 /**
- * Login password cell (spec 3.9): masked, then icon buttons only. Eye shows or
- * hides, copy copies ("Copied" with a check for 1.6s), key changes it inline
- * (Generate new, Save, Cancel; at least 8 characters). Every reveal, copy and
- * change is logged on the server.
+ * Login password cell (spec 3.9, QA item 34). Admin only: the Manage page
+ * itself is Admin only, the server action checks team.managePasswords, and
+ * the database function checks is_admin() and logs every reveal and copy.
+ * Eye shows or hides, copy copies, key resets (Generate new, Save, Cancel).
+ * Every outcome is stated in the cell, so nothing fails silently.
  */
 export function PasswordCell({ userId, name }: { userId: string; name: string }) {
   const { toast } = useToast();
@@ -21,8 +25,8 @@ export function PasswordCell({ userId, name }: { userId: string; name: string })
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const [busy, setBusy] = useState<null | 'show' | 'copy' | 'save' | 'generate'>(null);
   const input = useRef<HTMLInputElement>(null);
   const copyTimer = useRef<number | null>(null);
 
@@ -31,61 +35,85 @@ export function PasswordCell({ userId, name }: { userId: string; name: string })
     if (editing) input.current?.focus();
   }, [editing]);
 
+  /** The stored password, or null after telling the Admin why not. */
+  async function fetchPassword(reason: 'reveal' | 'copy'): Promise<string | null> {
+    const res = await revealPassword({ userId, reason });
+    if (!res.ok) {
+      setNote({ tone: 'error', text: res.error });
+      return null;
+    }
+    if (res.data.password === null) {
+      setNote({ tone: 'error', text: `No password saved for ${name} yet. Use Reset to set one.` });
+      return null;
+    }
+    return res.data.password;
+  }
+
   async function toggleShow() {
     if (shown !== null) {
       setShown(null);
       return;
     }
-    setBusy(true);
-    const res = await revealPassword({ userId, reason: 'reveal' });
-    setBusy(false);
-    if (!res.ok) return toast(res.error, { tone: 'error' });
-    if (res.data.password === null) return toast(`No password saved for ${name} yet. Use the key to set one.`);
-    setShown(res.data.password);
+    setNote(null);
+    setBusy('show');
+    const pw = await fetchPassword('reveal');
+    setBusy(null);
+    if (pw !== null) setShown(pw);
   }
 
   async function copy() {
-    setBusy(true);
-    const res = await revealPassword({ userId, reason: 'copy' });
-    setBusy(false);
-    if (!res.ok) return toast(res.error, { tone: 'error' });
-    if (res.data.password === null) return toast(`No password saved for ${name} yet. Use the key to set one.`);
-    try {
-      await navigator.clipboard.writeText(res.data.password);
-    } catch {
-      return toast('The browser blocked copying. Use the eye to show it instead.', { tone: 'error' });
+    setNote(null);
+    setBusy('copy');
+    // Hand the clipboard a pending value inside the click, so Safari keeps the user gesture.
+    const pending = shown !== null ? Promise.resolve(shown) : fetchPassword('copy');
+    const result = await copyText(pending);
+    setBusy(null);
+    if (result === 'empty') return;
+    if (result === 'blocked') {
+      setNote({ tone: 'error', text: 'The browser blocked copying. Use the eye to show it, then copy it by hand.' });
+      return;
     }
     setCopied(true);
+    toast(`Password for ${name} copied`);
     if (copyTimer.current) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
   }
 
   async function generate() {
+    setBusy('generate');
     const res = await suggestPassword();
+    setBusy(null);
     if (res.ok) {
       setDraft(res.data.password);
-      setError(null);
+      setNote(null);
       input.current?.focus();
-    } else toast(res.error, { tone: 'error' });
+    } else setNote({ tone: 'error', text: res.error });
   }
 
   async function save() {
     if (draft.length < 8) {
-      setError('Use at least 8 characters.');
+      setNote({ tone: 'error', text: 'Use at least 8 characters.' });
       return;
     }
-    setBusy(true);
+    setBusy('save');
     const res = await setMemberPassword({ userId, password: draft });
-    setBusy(false);
+    setBusy(null);
     if (!res.ok) {
-      setError(res.fieldErrors?.password ?? res.error);
+      setNote({ tone: 'error', text: res.fieldErrors?.password ?? res.error });
       return;
     }
     setEditing(false);
-    setShown(null);
+    setShown(draft);
     setDraft('');
-    toast(`Password changed for ${name}. Share it with them directly.`);
+    setNote({ tone: 'ok', text: 'Saved. Copy it and share it with them directly.' });
+    toast(`Password reset for ${name}`);
   }
+
+  const status = note ? (
+    <span className={note.tone === 'error' ? 'err pw-note' : 'pw-note pw-ok'} role={note.tone === 'error' ? 'alert' : 'status'}>
+      {note.text}
+    </span>
+  ) : null;
 
   if (editing) {
     return (
@@ -96,45 +124,53 @@ export function PasswordCell({ userId, name }: { userId: string; name: string })
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
-            setError(null);
+            setNote(null);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') void save();
             if (e.key === 'Escape') setEditing(false);
           }}
           aria-label={`New password for ${name}`}
+          aria-invalid={note?.tone === 'error' || undefined}
           autoComplete="new-password"
           spellCheck={false}
+          maxLength={72}
           placeholder="At least 8 characters"
+          disabled={busy === 'save'}
         />
-        <Button size="sm" onClick={() => void generate()} disabled={busy}>
+        <Button size="sm" onClick={() => void generate()} disabled={busy !== null}>
           Generate new
         </Button>
-        <Button size="sm" variant="primary" onClick={() => void save()} disabled={busy || !draft}>
-          Save
+        <Button size="sm" variant="primary" onClick={() => void save()} disabled={busy !== null || !draft}>
+          {busy === 'save' ? 'Saving' : 'Save'}
         </Button>
-        <Button size="sm" variant="quiet" onClick={() => setEditing(false)}>
+        <Button
+          size="sm"
+          variant="quiet"
+          disabled={busy === 'save'}
+          onClick={() => {
+            setEditing(false);
+            setNote(null);
+          }}
+        >
           Cancel
         </Button>
-        {error ? (
-          <span className="err w-full" role="alert">
-            {error}
-          </span>
-        ) : null}
+        {status}
       </div>
     );
   }
 
   return (
     <div className="pwc">
-      <span className="pwv" aria-label={shown ? `Password for ${name}` : 'Password hidden'}>
-        {shown ?? MASK}
+      <span className="pwv" data-testid="pw-value" aria-label={shown ? `Password for ${name}` : 'Password hidden'}>
+        {busy === 'show' ? 'Loading' : (shown ?? MASK)}
       </span>
       <IconButton
         label={shown ? 'Hide password' : 'Show password'}
         icon={shown ? <EyeOff size={14} /> : <Eye size={14} />}
         onClick={() => void toggleShow()}
-        disabled={busy}
+        disabled={busy !== null}
+        aria-busy={busy === 'show' || undefined}
       />
       <IconButton
         label={copied ? 'Copied' : 'Copy password'}
@@ -142,17 +178,20 @@ export function PasswordCell({ userId, name }: { userId: string; name: string })
         success={copied}
         tooltipOpen={copied}
         onClick={() => void copy()}
-        disabled={busy}
+        disabled={busy !== null}
+        aria-busy={busy === 'copy' || undefined}
       />
       <IconButton
-        label="Change password"
+        label="Reset password"
         icon={<KeyRound size={14} />}
+        disabled={busy !== null}
         onClick={() => {
           setDraft('');
-          setError(null);
+          setNote(null);
           setEditing(true);
         }}
       />
+      {status}
     </div>
   );
 }

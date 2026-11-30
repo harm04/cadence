@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { forwardRef, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { Search } from 'lucide-react';
-import { searchAction, type SearchHit } from '@/lib/actions/search';
+import type { SearchHit } from '@/lib/actions/search';
 import { usePresence } from '@/components/ui/usePresence';
 
 /**
@@ -21,6 +21,8 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
   const [pending, startTransition] = useTransition();
   const boxRef = useRef<HTMLDivElement>(null);
 
+  // Debounced, cancellable and cached (QA item 14): only the newest query's answer is shown.
+  const cache = useRef(new Map<string, SearchHit[]>());
   useEffect(() => {
     const term = q.trim();
     if (!term) {
@@ -28,20 +30,38 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
       setError(null);
       return;
     }
+    const cached = cache.current.get(term.toLowerCase());
+    if (cached) {
+      setHits(cached);
+      setError(null);
+      setActive(0);
+      return;
+    }
+    const ctrl = new AbortController();
     const t = window.setTimeout(() => {
       startTransition(async () => {
-        const res = await searchAction(term);
-        if (res.ok) {
-          setHits(res.data);
-          setError(null);
-        } else {
-          setHits([]);
-          setError(res.error);
+        try {
+          const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal, cache: 'no-store' });
+          const body = (await res.json()) as SearchHit[] | { error: string };
+          if (ctrl.signal.aborted) return;
+          if (res.ok && Array.isArray(body)) {
+            cache.current.set(term.toLowerCase(), body);
+            setHits(body);
+            setError(null);
+          } else {
+            setHits([]);
+            setError('error' in body ? body.error : 'Search failed. Try again.');
+          }
+          setActive(0);
+        } catch {
+          if (!ctrl.signal.aborted) setError('Search failed. Check your connection.');
         }
-        setActive(0);
       });
-    }, 160);
-    return () => window.clearTimeout(t);
+    }, 220);
+    return () => {
+      window.clearTimeout(t);
+      ctrl.abort();
+    };
   }, [q]);
 
   useEffect(() => {

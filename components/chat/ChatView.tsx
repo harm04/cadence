@@ -3,14 +3,17 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
-import { Bell, BellOff, FileText, Hash, Image as ImageIcon, Link2, Paperclip, Plus, Send, User, X } from 'lucide-react';
+import { Bell, BellOff, FileText, Hash, Image as ImageIcon, Link2, Paperclip, Pencil, Plus, Send, Trash2, User, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { IconButton } from '@/components/ui/IconButton';
 import { StatusChip } from '@/components/ui/StatusChip';
 import { useToast } from '@/components/ui/Toast';
 import { channelName, getBrowserClient, getRealtimeClient } from '@/lib/supabase/client';
 import {
+  deleteChatMessage,
+  editChatMessage,
   loadChannelMessages,
   loadNewMessages,
   markChannelRead,
@@ -18,6 +21,7 @@ import {
   refreshCards,
   sendChatMessage,
   setChatSound,
+  type ChatAttachmentView,
   type ChatMessageView,
   type ChatPage,
 } from '@/lib/actions/chat';
@@ -38,6 +42,7 @@ import { getChatSound, playChime, setChatSoundLocal } from '@/lib/chat/chime';
 import { addBusinessDays, formatDay, formatTimeIst, todayIst } from '@/lib/domain/dates';
 import { ShareModal, type PickedShare } from './ShareModal';
 import { GroupModal } from './GroupModal';
+import { AttachmentPreview } from './AttachmentPreview';
 
 export interface ChatChannelItem {
   id: string;
@@ -101,6 +106,11 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [notifyState, setNotifyState] = useState<NotificationPermission | 'unsupported'>('unsupported');
   const [dragging, setDragging] = useState(false);
+  // QA item 32: preview, edit and delete.
+  const [preview, setPreview] = useState<ChatAttachmentView | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [toDelete, setToDelete] = useState<ChatMessageView | null>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -172,6 +182,15 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
           if (row.channel_id === current.id) void catchUp();
           else if (row.channel_id && row.sender_id !== me.id)
             setUnreads((u) => ({ ...u, [row.channel_id as string]: (u[row.channel_id as string] ?? 0) + 1 }));
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (payload) => {
+          const row = payload.new as { id?: string; channel_id?: string; body?: string | null; edited_at?: string | null };
+          if (row.channel_id !== current.id || !row.id) return;
+          setMessages((list) => list.map((m) => (m.id === row.id ? { ...m, body: row.body ?? '', editedAt: row.edited_at ?? null } : m)));
+        })
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_messages' }, (payload) => {
+          const id = (payload.old as { id?: string }).id;
+          if (id) setMessages((list) => list.filter((m) => m.id !== id));
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tracker_entries' }, refreshLive)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'client_reports' }, refreshLive)
@@ -282,6 +301,40 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
     } finally {
       setSending(false);
     }
+  }
+
+  async function saveEdit() {
+    if (!editing || savingEdit) return;
+    const original = messages.find((m) => m.id === editing.id);
+    const text = editing.text.trim();
+    if (original && text === original.body.trim()) {
+      setEditing(null);
+      return;
+    }
+    setSavingEdit(true);
+    const res = await editChatMessage({ id: editing.id, body: text });
+    setSavingEdit(false);
+    if (!res.ok) {
+      toast(res.fieldErrors ? (Object.values(res.fieldErrors)[0] ?? res.error) : res.error, { tone: 'error' });
+      return;
+    }
+    const id = editing.id;
+    setMessages((list) => list.map((m) => (m.id === id ? { ...m, body: res.data.body, editedAt: res.data.editedAt } : m)));
+    setEditing(null);
+    toast('Message edited');
+    inputRef.current?.focus();
+  }
+
+  async function removeMessage(m: ChatMessageView): Promise<boolean> {
+    const res = await deleteChatMessage({ id: m.id });
+    if (!res.ok) {
+      toast(res.error, { tone: 'error' });
+      return false;
+    }
+    setMessages((list) => list.filter((x) => x.id !== m.id));
+    if (editing?.id === m.id) setEditing(null);
+    toast(res.data.filesRemoved ? 'Message deleted' : 'Message deleted. An attached file could not be removed from storage.', res.data.filesRemoved ? undefined : { tone: 'error' });
+    return true;
   }
 
   async function toggleSound() {
@@ -460,14 +513,60 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
                     <span>{dayLabel(day, today, yesterday, formatDay(day))}</span>
                   </div>
                 ) : null}
-                <div className="cmsg">
+                <div className={`cmsg ${m.senderId === me.id ? 'mine' : ''}`} data-msg={m.id}>
                   <Avatar name={who?.name ?? 'Former teammate'} color={who?.color ?? null} />
                   <div className="cmb">
                     <div className="cmh">
                       <b>{name}</b>
                       <span>{formatTimeIst(m.createdAt)}</span>
+                      {m.editedAt ? (
+                        <span className="cedited" title={`Edited ${formatTimeIst(m.editedAt)}`}>
+                          (edited)
+                        </span>
+                      ) : null}
                     </div>
-                    {m.body ? (
+                    {m.senderId === me.id && editing?.id !== m.id ? (
+                      <div className="cmact" role="toolbar" aria-label="Message actions">
+                        <IconButton
+                          label="Edit message"
+                          icon={<Pencil aria-hidden="true" />}
+                          onClick={() => setEditing({ id: m.id, text: m.body })}
+                        />
+                        <IconButton label="Delete message" icon={<Trash2 aria-hidden="true" />} onClick={() => setToDelete(m)} />
+                      </div>
+                    ) : null}
+                    {editing?.id === m.id ? (
+                      <div className="cedit">
+                        <textarea
+                          autoFocus
+                          aria-label="Edit message"
+                          value={editing.text}
+                          maxLength={4000}
+                          rows={Math.min(6, Math.max(2, editing.text.split('\n').length))}
+                          onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                              e.preventDefault();
+                              void saveEdit();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setEditing(null);
+                            }
+                          }}
+                        />
+                        <div className="cedit-bar">
+                          <span className="small muted">Enter to save · Esc to cancel</span>
+                          <div className="flex-1" />
+                          <Button size="sm" variant="quiet" onClick={() => setEditing(null)}>
+                            Cancel
+                          </Button>
+                          <Button size="sm" variant="primary" disabled={savingEdit} onClick={() => void saveEdit()}>
+                            {savingEdit ? 'Saving' : 'Save'}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : m.body ? (
                       <div className="cx">
                         {linkify(m.body).map((part, i) =>
                           part.kind === 'url' ? (
@@ -487,29 +586,28 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
                     {m.attachments.map((a, i) =>
                       a.image && a.url ? (
                         <figure key={i} className="cimg">
-                          <a href={a.url} target="_blank" rel="noopener noreferrer">
+                          <button type="button" className="cimg-open" aria-label={`Preview ${a.name}`} onClick={() => setPreview(a)}>
                             {/* Signed URLs from private storage; next/image cannot optimise them. */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={a.url} alt={a.name} />
-                          </a>
+                          </button>
                           <figcaption>
                             {a.name} · {formatSize(a.size)}
                           </figcaption>
                         </figure>
                       ) : (
-                        <a
+                        <button
                           key={i}
+                          type="button"
                           className="cfile"
-                          href={a.url ?? undefined}
-                          download={a.name}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-disabled={!a.url}
+                          aria-label={`Preview ${a.name}`}
+                          disabled={!a.url}
+                          onClick={() => setPreview(a)}
                         >
                           <FileText aria-hidden="true" />
                           {a.name}
                           <em>{formatSize(a.size)}</em>
-                        </a>
+                        </button>
                       ),
                     )}
                   </div>
@@ -621,7 +719,27 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
           inputRef.current?.focus();
         }}
       />
-      <GroupModal open={groupOpen} onClose={() => setGroupOpen(false)} me={me} people={people.filter((p) => p.active)} />
+      <AttachmentPreview file={preview} onClose={() => setPreview(null)} />
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete this message?"
+        confirmLabel="Delete message"
+        busyLabel="Deleting"
+        danger
+        onConfirm={() => (toDelete ? removeMessage(toDelete) : true)}
+        onClose={() => setToDelete(null)}
+      >
+        <p className="m-0">
+          It is removed for everyone in this conversation{toDelete?.attachments.length ? ', along with its attached files' : ''}. This cannot be undone.
+        </p>
+      </ConfirmDialog>
+      <GroupModal
+        open={groupOpen}
+        onClose={() => setGroupOpen(false)}
+        me={me}
+        people={people.filter((p) => p.active)}
+        taken={channels.map((c) => c.name)}
+      />
     </div>
   );
 }

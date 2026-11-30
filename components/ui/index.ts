@@ -13,3 +13,4 @@ export { Toggle, type ToggleProps } from './Toggle';
 export { Tooltip, type TooltipProps } from './Tooltip';
 export { ViewOnlyBadge } from './ViewOnlyBadge';
 export { cx } from './cx';
+export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';

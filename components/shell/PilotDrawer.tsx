@@ -121,7 +121,7 @@ export function PilotDrawer() {
           </p>
         ) : null}
         {turns.map((t, i) => (
-          <div key={i} className={`ai-msg ${t.role === 'user' ? 'me' : 'bot'} ${t.error ? 'err' : ''}`}>
+          <div key={i} className={`ai-msg ${t.role === 'user' ? 'mine' : 'bot'} ${t.error ? 'err' : ''}`}>
             <div className="ai-who">{t.role === 'user' ? 'You' : 'Pilot'}</div>
             <div className="ai-text">{t.content}</div>
             {t.links?.length ? (

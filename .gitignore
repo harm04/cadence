@@ -26,3 +26,6 @@ screenshots/
 supabase/.temp/
 .idea/
 .vscode/
+e2e/.auth/
+test-results/
+playwright-report/

@@ -1,7 +1,10 @@
+import { cookies } from 'next/headers';
 import { can } from '@/lib/auth/permissions';
+import { LAST_CLIENT_COOKIE, pickClient } from '@/lib/lastClient';
 import { requireCan } from '@/lib/auth/session';
 import { messagesOverviewSchema } from '@/lib/reports/schema';
 import { createClient } from '@/lib/supabase/server';
+import { weekStartIst } from '@/lib/domain/dates';
 import { ReportsView, type ReportRow } from '@/components/reports/ReportsView';
 
 export const metadata = { title: 'Client reports' };
@@ -11,12 +14,13 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ tab?: string; client?: string; upload?: string; hl?: string }>;
 }) {
-  const user = await requireCan('reports.view');
-  const sp = await searchParams;
   const supabase = await createClient();
-  const { data: week } = await supabase.rpc('week_start_ist', {});
-  const weekStart = String(week);
-  const [{ data: reports, error }, { data: clients }, { data: overview }, { data: today }] = await Promise.all([
+  // One parallel round: the session check runs alongside the queries (RLS guards them anyway).
+  const weekStart = weekStartIst();
+  const [user, sp, jar, { data: reports, error }, { data: clients }, { data: overview }, { data: today }] = await Promise.all([
+    requireCan('reports.view'),
+    searchParams,
+    cookies(),
     supabase
       .from('client_reports')
       .select(
@@ -49,10 +53,11 @@ export default async function ReportsPage({
   return (
     <ReportsView
       initialTab={sp.tab === 'weekly' ? 'weekly' : 'monthly'}
-      initialClient={list.find((c) => c.code === sp.client)?.id ?? list[0]?.id ?? null}
+      initialClient={pickClient(list, sp.client, sp.upload, jar.get(LAST_CLIENT_COOKIE)?.value)?.id ?? null}
       uploadFor={list.find((c) => c.code === sp.upload)?.id ?? null}
       highlightId={sp.hl && /^[0-9a-f-]{36}$/i.test(sp.hl) ? sp.hl : null}
       editor={can(user, 'reports.manage')}
+      canDelete={can(user, 'reports.delete')}
       reports={rows}
       clients={list}
       overview={messagesOverviewSchema.parse(overview ?? [])}

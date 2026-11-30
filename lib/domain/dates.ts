@@ -10,6 +10,14 @@ export function todayIst(now: Date = new Date()): string {
 }
 
 /** "29 Nov 2026" for a Date or ISO timestamp (shown in IST) or a YYYY-MM-DD business date. */
+/** Monday of the IST week containing the day (same as week_start_ist in SQL). */
+export function weekStartIst(day: string = todayIst()): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  const isoDow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+  d.setUTCDate(d.getUTCDate() - (isoDow - 1));
+  return d.toISOString().slice(0, 10);
+}
+
 export function formatDay(value: Date | string, withYear = true): string {
   const pattern = withYear ? 'd MMM yyyy' : 'd MMM';
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value))

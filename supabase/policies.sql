@@ -38,8 +38,7 @@ grant update (name, short_name, role, function, work_email, is_lead, can_edit_we
 revoke all on public.app_settings from authenticated;
 
 -- Password helpers are called from Server Actions with the Admin's session
--- (reveal) or the service role (set). Internal helpers stay private.
-revoke execute on function public.admin_set_password_display(uuid, text, text) from authenticated;
+-- (both check is_admin() inside). Internal helpers stay private.
 revoke execute on function public.log_mutation() from authenticated;
 revoke execute on function public.create_entries_for_client() from authenticated;
 revoke execute on function public.create_entries_for_task() from authenticated;
@@ -276,7 +275,7 @@ create policy client_reports_insert on public.client_reports
 create policy client_reports_update on public.client_reports
   for update to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy client_reports_delete on public.client_reports
-  for delete to authenticated using (public.is_admin());
+  for delete to authenticated using (public.is_admin() or public.is_lead());
 
 -- ---------------------------------------------------------------------
 -- Weekly messages: staff read, Admin write
@@ -333,7 +332,8 @@ create policy chat_messages_insert on public.chat_messages
   with check (sender_id = public.my_profile_id() and public.is_chat_member(channel_id));
 create policy chat_messages_update_own on public.chat_messages
   for update to authenticated
-  using (sender_id = public.my_profile_id()) with check (sender_id = public.my_profile_id());
+  using (sender_id = public.my_profile_id())
+  with check (sender_id = public.my_profile_id() and public.is_chat_member(channel_id));
 create policy chat_messages_delete on public.chat_messages
   for delete to authenticated
   using (sender_id = public.my_profile_id() or public.is_admin());
@@ -417,7 +417,7 @@ create policy "client-reports admin update" on storage.objects
   with check (bucket_id = 'client-reports' and public.is_admin());
 create policy "client-reports admin delete" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'client-reports' and public.is_admin());
+  using (bucket_id = 'client-reports' and (public.is_admin() or public.is_lead()));
 create policy "client-reports portal read" on storage.objects
   for select to authenticated
   using (
@@ -485,3 +485,31 @@ grant execute on function public.auth_user_id_by_email(text), public.portal_snap
 revoke execute on function public.job_due_counts(date) from authenticated;
 revoke execute on function public.job_weekend_carry(date, date) from authenticated;
 grant execute on function public.job_due_counts(date), public.job_weekend_carry(date, date) to service_role;
+
+-- ---------------------------------------------------------------------
+-- Function grants, applied last so every function above is covered
+-- (QA round 1). Functions get EXECUTE for PUBLIC by default, and a
+-- schema-level default privilege cannot take that away, so revoke it
+-- explicitly here. anon never runs any of our functions.
+-- ---------------------------------------------------------------------
+revoke execute on all functions in schema public from public, anon;
+alter default privileges revoke execute on functions from public;
+alter default privileges in schema public revoke execute on functions from anon;
+grant execute on all functions in schema public to authenticated, service_role;
+-- Internal helpers and server-only functions: not callable through the API.
+revoke execute on function public.log_mutation() from authenticated;
+revoke execute on function public.create_entries_for_client() from authenticated;
+revoke execute on function public.create_entries_for_task() from authenticated;
+revoke execute on function public.recompute_dates_for_client() from authenticated;
+revoke execute on function public.recompute_dates_for_task() from authenticated;
+revoke execute on function public.guard_evidence_links() from authenticated;
+revoke execute on function public.stamp_done_at() from authenticated;
+revoke execute on function public.sync_portal_email() from authenticated;
+revoke execute on function public.auth_user_id_by_email(text) from authenticated;
+revoke execute on function public.portal_snapshot(uuid, date) from authenticated;
+revoke execute on function public.job_due_counts(date) from authenticated;
+revoke execute on function public.job_weekend_carry(date, date) from authenticated;
+-- Admins set the display copy of a password with their own session; the
+-- function checks is_admin() itself (security definer).
+grant execute on function public.admin_set_password_display(uuid, text, text) to authenticated;
+

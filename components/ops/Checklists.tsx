@@ -65,11 +65,30 @@ export function Checklists({ lists, editor, weekStart }: { lists: Entry[]; edito
           </section>
         );
       })}
-      {lists.length === 0 ? <p className="small muted">No checklists yet</p> : null}
-      {editor ? (
-        <Button variant="quiet" size="sm" onClick={() => setEditing('new')}>
-          Add checklist
-        </Button>
+      {lists.length === 0 ? (
+        // QA item 25: the empty state sits in a card like the lists it stands in for.
+        <section className="card" aria-labelledby="cl-empty">
+          <div className="card-head">
+            <span id="cl-empty">Checklists</span>
+            <span className="flex-1" />
+            {editor ? (
+              <Button variant="quiet" size="sm" onClick={() => setEditing('new')}>
+                Add checklist
+              </Button>
+            ) : null}
+          </div>
+          <div className="card-body">
+            <p className="small muted m-0">
+              {editor ? 'No checklists yet. Add one for the steps the team repeats each week.' : 'No checklists yet. An Admin adds them.'}
+            </p>
+          </div>
+        </section>
+      ) : editor ? (
+        <div>
+          <Button variant="quiet" size="sm" onClick={() => setEditing('new')}>
+            Add checklist
+          </Button>
+        </div>
       ) : null}
       {editing ? (
         <EntryEditor

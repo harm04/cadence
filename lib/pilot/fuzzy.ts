@@ -59,7 +59,14 @@ export interface Match<T> {
 export type Resolution<T> = { kind: 'one'; item: T; score: number } | { kind: 'none' } | { kind: 'many'; options: T[] };
 
 /** Best candidate for a name. Ties between different names are "many" so Pilot asks instead of guessing. */
-export function resolveName<T>(query: string, items: readonly T[], names: (t: T) => string[], min = 0.62): Resolution<T> {
+export function resolveName<T>(
+  query: string,
+  items: readonly T[],
+  names: (t: T) => string[],
+  min = 0.62,
+  /** Below this score, a tie is not a list of real partial matches: answer "none" instead of listing look-alikes. */
+  minMany = 0,
+): Resolution<T> {
   const scored: Match<T>[] = items
     .map((item) => ({ item, score: Math.max(0, ...names(item).map((n) => similarity(query, n))) }))
     .filter((m) => m.score >= min)
@@ -67,6 +74,7 @@ export function resolveName<T>(query: string, items: readonly T[], names: (t: T)
   const top = scored[0];
   if (!top) return { kind: 'none' };
   const close = scored.filter((m) => top.score - m.score < 0.04);
+  if (close.length > 1 && top.score < 1 && top.score < minMany) return { kind: 'none' };
   if (close.length > 1 && top.score < 1) return { kind: 'many', options: close.slice(0, 5).map((m) => m.item) };
   return { kind: 'one', item: top.item, score: top.score };
 }
@@ -89,4 +97,22 @@ export function splitClientTask(
     if (!best || score > best.score) best = { client, task, score };
   }
   return best && best.score >= 0.6 ? { client: best.client, task: best.task } : null;
+}
+
+/**
+ * Client lookup for Pilot. An exact name or code (ignoring case, spacing and
+ * punctuation) always wins, and an archived exact match is returned as such so
+ * Pilot can say so. Fuzzy matching only looks at active clients, and only lists
+ * several when they genuinely partial-match (score 0.8 or more).
+ */
+export function resolveClient<T extends { name: string; code: string; archived?: boolean }>(query: string, items: readonly T[]): Resolution<T> {
+  const q = norm(query).replace(/ /g, '');
+  if (q) {
+    const exact = items.filter((c) => norm(c.name).replace(/ /g, '') === q || norm(c.code).replace(/ /g, '') === q);
+    const live = exact.filter((c) => !c.archived);
+    const pool = live.length ? live : exact;
+    if (pool.length === 1) return { kind: 'one', item: pool[0]!, score: 1 };
+    if (pool.length > 1) return { kind: 'many', options: pool.slice(0, 5) };
+  }
+  return resolveName(query, items.filter((c) => !c.archived), (c) => [c.name, c.code], 0.62, 0.8);
 }

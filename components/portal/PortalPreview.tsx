@@ -2,7 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { copyText } from '@/lib/clipboard';
+import { portalLink } from '@/lib/portal/link';
+import { useToast } from '@/components/ui/Toast';
 import { Segmented } from '@/components/ui/Segmented';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
 
@@ -20,6 +24,10 @@ interface Props {
  */
 export function PortalPreview({ clients, code, mode, viewOnly }: Props) {
   const router = useRouter();
+  const { toast } = useToast();
+  const [origin, setOrigin] = useState('');
+  useEffect(() => setOrigin(window.location.origin), []);
+  const link = origin ? portalLink(origin) : '/p';
   const go = (nextCode: string, nextMode: 'site' | 'gate') =>
     router.push(`/portal-preview/${nextCode}${nextMode === 'gate' ? '?mode=gate' : ''}`);
   return (
@@ -42,6 +50,19 @@ export function PortalPreview({ clients, code, mode, viewOnly }: Props) {
         <span className="pvn">{clients.length} client portals</span>
         {viewOnly ? <ViewOnlyBadge /> : null}
         <div className="flex-1" />
+        <span className="small muted" data-testid="portal-link">
+          Portal link: <b className="font-semibold">{link}</b>
+        </span>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={async () => {
+            const r = await copyText(portalLink(window.location.origin));
+            toast(r === 'copied' ? 'Portal link copied' : 'Could not copy. Select the link and copy it by hand.', r === 'copied' ? undefined : { tone: 'error' });
+          }}
+        >
+          Copy
+        </button>
         <Segmented
           label="Portal screen"
           value={mode}

@@ -395,3 +395,104 @@ describe('QA round 4', () => {
     expect(src).toContain('e.preventDefault()');
   });
 });
+
+describe('QA round 5', () => {
+  const list = [
+    { id: 'QA Client A', code: 'PXL-001' },
+    { id: 'QA Client B', code: 'PXL-002' },
+    { id: 'QA Client C', code: 'PXL-003' },
+  ].map((c) => ({ name: c.id, code: c.code, archived: false }));
+  const withArchived = [...list, { name: 'QA2 Client', code: 'PXL-004', archived: true }];
+
+  it('an exact name or code wins, even when archived, and look-alikes are never listed', async () => {
+    const { resolveClient } = await import('@/lib/pilot/fuzzy');
+    const r = resolveClient('QA2 Client', withArchived);
+    expect(r.kind).toBe('one');
+    if (r.kind === 'one') expect(r.item.archived).toBe(true);
+    const byCode = resolveClient('pxl 004', withArchived);
+    expect(byCode.kind === 'one' && byCode.item.name).toBe('QA2 Client');
+    // Unknown name that only loosely resembles three clients: none, not a list of three.
+    expect(resolveClient('QA2 Clent', list).kind).toBe('none');
+    expect(resolveClient('QA Client A', withArchived).kind).toBe('one');
+  });
+
+  it('a genuine partial match still offers a list', async () => {
+    const { resolveClient } = await import('@/lib/pilot/fuzzy');
+    const r = resolveClient('Client', [
+      { name: 'Client Alpha', code: 'P1' },
+      { name: 'Client Beta', code: 'P2' },
+    ]);
+    expect(r.kind).toBe('many');
+  });
+
+  it('the Gemini default is gemini-3.8-flash and the retired ids are gone', async () => {
+    const { modelsFor } = await import('@/lib/pilot/llm');
+    delete process.env.GEMINI_MODEL;
+    expect(modelsFor('gemini')).toEqual(['gemini-3.8-flash']);
+  });
+
+  it('picks the newest flash model from a models list', async () => {
+    const { pickNewestModel } = await import('@/lib/pilot/llm');
+    const ids = ['models/gemini-2.0-flash', 'models/gemini-3.8-flash', 'models/gemini-3.10-flash', 'models/gemini-3.9-flash-lite', 'models/gemini-3.8-pro', 'models/embedding-001'].map((id) => ({ id }));
+    expect(pickNewestModel('gemini', ids)).toBe('gemini-3.10-flash');
+    expect(pickNewestModel('gemini', [{ id: 'models/embedding-001' }])).toBeNull();
+    expect(pickNewestModel('groq', [{ id: 'whisper-large-v3', created: 9 }, { id: 'a', created: 1 }, { id: 'b', created: 5 }])).toBe('b');
+  });
+
+  it('on a 404 it asks the models list once, uses the newest model and says which one', async () => {
+    const { runProvider, modelsFor } = await import('@/lib/pilot/llm');
+    delete process.env.GEMINI_MODEL;
+    const calls: string[] = [];
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(String(url));
+      if (String(url).endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: 'models/gemini-9.1-flash' }] }), { status: 200 });
+      const model = JSON.parse(String(init?.body)).model as string;
+      return model === 'gemini-9.1-flash'
+        ? new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }), { status: 200 })
+        : new Response(JSON.stringify({ error: { message: 'gone' } }), { status: 404 });
+    }) as typeof fetch;
+    try {
+      const r = await runProvider('gemini', 'k', { messages: [] });
+      expect(r.message?.content).toBe('ok');
+      expect(r.model).toBe('gemini-9.1-flash');
+      expect(r.discovered).toBe(true);
+      expect(calls.filter((c) => c.endsWith('/models')).length).toBe(1);
+      expect(modelsFor('gemini')[0]).toBe('gemini-9.1-flash');
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+});
+
+describe('QA round 5: portal link and Pilot guide', () => {
+  it('builds the portal link with the email prefilled only when known', async () => {
+    const { portalLink, prefillEmail } = await import('@/lib/portal/link');
+    expect(portalLink('https://app.example.com/', '')).toBe('https://app.example.com/p');
+    expect(portalLink('https://app.example.com', 'a+b@client.com')).toBe('https://app.example.com/p?email=a%2Bb%40client.com');
+    expect(prefillEmail('not an email')).toBe('');
+    expect(prefillEmail('a@b.co')).toBe('a@b.co');
+  });
+
+  it('the gate shows the prefilled email, escaped', async () => {
+    const { renderGate } = await import('@/lib/portal/render');
+    expect(renderGate({ preview: null, email: 'a@b.co' })).toContain('value="a@b.co"');
+    expect(renderGate({ preview: null })).not.toContain('value="a@');
+  });
+
+  it('the Pilot guide mentions every top-level route, the portal link and the not-sure reply', async () => {
+    const { HELP_GUIDE, NOT_IN_GUIDE, GUIDE_RULES } = await import('@/lib/pilot/guide');
+    const { NAV } = await import('@/lib/nav');
+    for (const s of NAV) for (const i of s.items) expect(HELP_GUIDE, i.href).toContain(i.href);
+    for (const r of ['/p', '/settings', 'Copy portal link', 'Manage', 'Admin', 'Lead']) expect(HELP_GUIDE).toContain(r);
+    expect(GUIDE_RULES).toContain(NOT_IN_GUIDE);
+    expect(NOT_IN_GUIDE).toBe("I'm not sure; that isn't something I can see in Cadence.");
+  });
+
+  it('the Manage clients table has the copy button, disabled without an email', () => {
+    const src = readFileSync(join(process.cwd(), 'components/manage/ManageView.tsx'), 'utf8');
+    expect(src).toContain('Copy portal link');
+    expect(src).toContain('Add a portal email first');
+    expect(src).toContain('Portal link copied');
+  });
+});

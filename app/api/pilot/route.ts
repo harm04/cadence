@@ -1,3 +1,4 @@
+import { GUIDE_RULES } from '@/lib/pilot/guide';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { can } from '@/lib/auth/permissions';
@@ -71,6 +72,7 @@ export async function POST(request: Request) {
         'For any question about tasks, links, clients or reports, call a tool. For any change, call the matching tool with the names exactly as the user wrote them; the server checks permission and matches names.',
         'Never state a number, count or metric yourself. Only tools return numbers. If no tool fits, answer in one or two short sentences without numbers.',
         'Write plain sentences. No emoji. Use hyphens, never long dashes.',
+        GUIDE_RULES,
       ].join('\n'),
     };
     const res = await chat(

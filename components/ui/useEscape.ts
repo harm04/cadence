@@ -65,6 +65,11 @@ export function useDialogFocus(open: boolean, trap: boolean) {
     return () => {
       document.removeEventListener('keydown', onKey);
       previous?.focus?.();
+      // A click outside can blur to <body> after this runs; put focus back once the click settles.
+      window.setTimeout(() => {
+        const a = document.activeElement;
+        if ((!a || a === document.body) && previous?.isConnected) previous.focus?.();
+      }, 0);
     };
   }, [open, trap]);
   return ref;

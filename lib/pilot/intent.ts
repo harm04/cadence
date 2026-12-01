@@ -159,3 +159,6 @@ export const PILOT_HELP =
 
 export const PILOT_NOT_CONFIGURED =
   'Pilot AI is not configured, so I can only answer the questions I know. An Admin can add a Groq or Gemini key in Manage > Team.';
+
+/** A key is saved but the provider failed (a retired model, a rejected key, a timeout). */
+export const PILOT_COULD_NOT_REACH = 'Pilot AI could not reach the model just now. Try again in a moment, or ask an Admin to press Test beside the key in Manage > Team.';

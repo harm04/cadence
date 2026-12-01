@@ -64,6 +64,7 @@ function KeyRow({ item, testable, onSaved }: { item: IntegrationSummary; testabl
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const meta = LABEL[item.key];
 
   async function save() {
@@ -79,8 +80,10 @@ function KeyRow({ item, testable, onSaved }: { item: IntegrationSummary; testabl
 
   async function test() {
     setBusy(true);
+    setResult(null);
     const res = await testIntegrationKey({ key: item.key as 'groq' | 'gemini' });
     setBusy(false);
+    setResult({ ok: res.ok, text: res.ok ? res.data.message : res.error });
     toast(res.ok ? `${meta.name}: ${res.data.message}` : `${meta.name}: ${res.error}`, res.ok ? undefined : { tone: 'error' });
   }
 
@@ -127,6 +130,11 @@ function KeyRow({ item, testable, onSaved }: { item: IntegrationSummary; testabl
               <Button size="sm" disabled={busy} onClick={() => void test()}>
                 Test
               </Button>
+            ) : null}
+            {result ? (
+              <span className="text-[11px]" role="status" data-testid={`test-result-${item.key}`} style={{ color: result.ok ? 'var(--ok, inherit)' : 'var(--bad, #b42318)', overflowWrap: 'anywhere' }}>
+                {result.text}
+              </span>
             ) : null}
             <span className="flex-1" />
             <span className="text-[11px] text-muted">{item.source === 'env' ? 'From server environment' : meta.hint}</span>

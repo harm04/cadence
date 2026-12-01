@@ -1,0 +1,142 @@
+import { expect, test, toast } from './fixtures';
+import { byValue } from './fixtures';
+import { one, q, uid } from './db';
+
+/** QA round 4: items 1 to 5. */
+
+test('1: Add client and Add member show inline errors instead of only disabling the button', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  await page.getByRole('button', { name: '+ Add client' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add client' });
+  const add = dlg.getByRole('button', { name: 'Add client' });
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(dlg.locator('.err')).toContainText('Name the client.');
+  await dlg.getByLabel('Client name').fill('x'.repeat(120));
+  await expect(dlg.locator('.err')).toContainText('Max 120 characters');
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.goto('/manage?tab=team');
+  await page.getByRole('button', { name: '+ Add member' }).click();
+  const m = page.getByRole('dialog', { name: 'Add a team member' });
+  await m.getByRole('button', { name: 'Add member' }).click();
+  await expect(m.locator('.err').first()).toContainText('Enter a name.');
+  await expect(m.locator('.err').nth(1)).toContainText('Enter a valid email');
+  await m.getByLabel('Full name').fill('y'.repeat(80));
+  await expect(m.locator('.err').first()).toContainText('Max 80 characters');
+  await m.getByLabel(/Work email/).fill('nope');
+  await expect(m.locator('.err').last()).toHaveText('Enter a valid email');
+});
+
+test('1: a bad portal email shows the popover, and a second bad entry shows it again', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const cell = page.locator('#mClients tbody tr').first().getByLabel(/^Portal email of/);
+  for (const bad of ['nope', 'still-bad']) {
+    await cell.fill(bad);
+    await cell.press('Enter');
+    await expect(page.locator('.cell-err')).toContainText('valid email');
+    await expect(page.locator('.cell-err')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cell-err')).toHaveCount(0);
+  }
+});
+
+test('1: the same invalid day entered twice shows the popover both times', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=tasks');
+  const code = (await page.locator('#mTasks tbody tr').first().locator('td:nth-child(3)').innerText()).trim();
+  const cell = page.getByLabel(`Start day of ${code}`);
+  for (let i = 0; i < 3; i++) {
+    await cell.fill('-3');
+    await cell.press('Enter');
+    await expect(page.locator('.cell-err')).toBeVisible();
+    await page.mouse.click(5, 5);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cell-err')).toHaveCount(0);
+  }
+  // Without dismissing between: the message must still be visible after the second entry.
+  await cell.fill('-3');
+  await cell.press('Enter');
+  await cell.fill('-4');
+  await cell.press('Enter');
+  await expect(page.locator('.cell-err')).toBeVisible();
+});
+
+test('2: a 120 character name without spaces wraps in the dialog and the toast, and Undo stays visible', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const name = (uid() + 'W'.repeat(120)).slice(0, 120);
+  await page.getByRole('button', { name: '+ Add client' }).click();
+  await page.getByRole('dialog').getByLabel('Client name').fill(name);
+  await page.getByRole('dialog').getByRole('button', { name: 'Add client' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  await page.getByRole('button', { name: `Archive ${name}` }).click();
+  const confirm = page.getByRole('dialog');
+  const box = await confirm.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  expect(box.sw).toBeLessThanOrEqual(box.cw);
+  const parts = await confirm.locator('.modal-h, .modal-b').evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth));
+  for (const p of parts) expect(p).toBeLessThanOrEqual(0);
+  await confirm.getByRole('button', { name: 'Archive' }).click();
+  await expect(confirm).toBeHidden();
+
+  const undo = toast(page).getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  const b = await undo.boundingBox();
+  const t = await toast(page).boundingBox();
+  const vw = page.viewportSize()!.width;
+  expect(b!.x + b!.width).toBeLessThanOrEqual(vw);
+  expect(b!.x + b!.width).toBeLessThanOrEqual(t!.x + t!.width + 1);
+  await undo.click();
+  await expect(byValue(page.locator('#mClients'), name)).toHaveCount(1);
+  await page.getByRole('button', { name: `Archive ${name}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+  expect(one(`select archived_at is not null from clients where name = ${q(name)}`)).toBe('t');
+});
+
+test('3: closing a dialog by clicking outside returns focus to the trigger, like Escape', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const trigger = page.getByRole('button', { name: '+ Add client' });
+  await trigger.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  // The Close button and Cancel return focus too.
+  await trigger.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test('4: Test beside a saved key shows OK or the HTTP status next to the button', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=team');
+  const btn = page.getByRole('button', { name: 'Test' }).first();
+  test.skip((await btn.count()) === 0, 'no AI key saved in this database');
+  await btn.click();
+  await expect(page.locator('[data-testid^="test-result-"]').first()).toContainText(/OK|HTTP \d+|No reply/, { timeout: 30_000 });
+});
+
+test('5: the chat header wraps at a narrow width and keeps every control visible', async ({ as }) => {
+  const page = await as('admin');
+  await page.setViewportSize({ width: 960, height: 800 });
+  await page.goto('/chat');
+  for (const w of [960, 760, 640]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    for (const name of [/Sound (on|off)/, 'Test chime']) {
+      const b = page.getByRole('button', { name });
+      await expect(b).toBeVisible();
+      const r = await b.boundingBox();
+      expect(r!.x).toBeGreaterThanOrEqual(0);
+      expect(r!.x + r!.width).toBeLessThanOrEqual(w);
+    }
+    const head = await page.locator('.chead').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(head).toBeLessThanOrEqual(0);
+  }
+});

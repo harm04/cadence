@@ -28,7 +28,7 @@ test('15: a question Pilot cannot answer without AI says so plainly', async ({ a
   await page.getByLabel('Message Pilot').fill('Write a poem about our week');
   await page.getByLabel('Message Pilot').press('Enter');
   const answer = page.locator('.ai-msg.bot:not(.ai-wait) .ai-text').last();
-  await expect(answer).toContainText(/Pilot AI (is not configured|did not answer)|I can answer from Cadence data/, { timeout: 20_000 });
+  await expect(answer).toContainText(/Pilot AI (is not configured|did not answer|could not reach the model)|I can answer from Cadence data/, { timeout: 20_000 });
   await expect(answer).not.toContainText(FAKE);
 });
 

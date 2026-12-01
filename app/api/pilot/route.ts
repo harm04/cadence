@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { todayIst } from '@/lib/domain/dates';
 import { LONG_DASH } from '@/lib/domain/weeklyMessage';
 import { chat, LlmUnavailableError, type LlmMessage } from '@/lib/pilot/llm';
-import { inventsNumbers, parseIntent, PILOT_HELP, PILOT_NOT_CONFIGURED, PILOT_TOOLS, TOOL_NAMES, type ToolCall, type ToolName } from '@/lib/pilot/intent';
+import { inventsNumbers, parseIntent, PILOT_HELP, PILOT_COULD_NOT_REACH, PILOT_NOT_CONFIGURED, PILOT_TOOLS, TOOL_NAMES, type ToolCall, type ToolName } from '@/lib/pilot/intent';
 import { runTool, type ToolOutcome } from '@/lib/pilot/tools';
 
 export const dynamic = 'force-dynamic';
@@ -98,14 +98,14 @@ export async function POST(request: Request) {
     calls = calls.slice(0, 3);
     if (!calls.length) freeText = res.message.content?.trim() || null;
   } catch (err) {
-    if (!(err instanceof LlmUnavailableError)) console.error('Pilot model call failed', err);
+    if (!(err instanceof LlmUnavailableError)) console.error('Pilot model call failed', err instanceof Error ? err.name : 'unknown');
     const intent = parseIntent(message);
     if (intent) calls = [intent];
     else
       freeText =
-        err instanceof LlmUnavailableError
+        err instanceof LlmUnavailableError && !err.configured
           ? `${PILOT_NOT_CONFIGURED} ${HELP}`
-          : `Pilot AI did not answer just now. ${HELP}`;
+          : `${PILOT_COULD_NOT_REACH} ${HELP}`;
   }
 
   // A model that answers in words is checked for invented numbers; a rule match can still run.

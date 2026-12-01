@@ -469,7 +469,7 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
             <b id="convTitle">{current.title}</b>
             <span className="small muted">{current.isDm ? 'Direct message' : plural(current.memberCount, 'member')}</span>
           </div>
-          <div className="flex-1" />
+          <div className="chead-act">
           {notifyState === 'default' ? (
             <Button variant="quiet" size="sm" onClick={() => void askNotifications()}>
               Turn on notifications
@@ -492,6 +492,7 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
           >
             Test chime
           </Button>
+          </div>
         </div>
 
         <div className="cmsgs" ref={listRef} aria-live="polite" aria-relevant="additions">

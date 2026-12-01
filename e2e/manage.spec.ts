@@ -32,7 +32,7 @@ test.describe('Manage > Clients', () => {
     await page.getByRole('button', { name: '+ Add client' }).click();
     await dialog.getByLabel('Client name').fill(name.toUpperCase());
     await expect(dialog.getByRole('alert')).toContainText('is already called');
-    await expect(dialog.getByRole('button', { name: 'Add client' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Add client' })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     // 30: ascending, the new client code is the highest and listed last.
@@ -233,7 +233,7 @@ test.describe('Manage > Team', () => {
     await dialog.getByLabel(/Work email/).fill('not-an-email');
     await dialog.getByLabel(/Work email/).blur();
     await expect(dialog.getByRole('alert')).toContainText('valid email');
-    await expect(dialog.getByRole('button', { name: 'Add member' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Add member' })).toBeEnabled();
 
     await dialog.getByLabel(/Work email/).fill(ACCOUNTS.member.email);
     await expect(dialog.getByRole('alert')).toContainText('already has an account');

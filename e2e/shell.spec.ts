@@ -24,13 +24,12 @@ test('19: the Sign out button does not move when hovered or while signing out', 
   expect(b).toEqual(a);
 });
 
-test('29: LIVE starts neutral, never says "not connected yet", then goes live', async ({ as }) => {
+test('round 7: the top bar has no LIVE or Connecting indicator', async ({ as }) => {
   const page = await as('admin');
   await page.goto('/tracker');
-  const live = page.locator('.live').first();
-  await expect(live).not.toContainText(/not connected/i);
-  await expect(live).toContainText(/LIVE|Connecting/);
-  await expect(live).toContainText('LIVE', { timeout: 15_000 });
+  await expect(page.locator('header.top')).toBeVisible();
+  await expect(page.locator('.live')).toHaveCount(0);
+  await expect(page.locator('header.top')).not.toContainText(/LIVE|Connecting/);
 });
 
 test('29: portal sign-in validates the email inline and uses a standard button', async ({ browser }) => {

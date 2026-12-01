@@ -7,7 +7,7 @@ import { ACCOUNTS } from './env';
 const clientsTable = '#mClients';
 
 test.describe('Manage > Clients', () => {
-  test('3, 11, 30: Add client shows the row at once, at the bottom, once, and blocks duplicate names', async ({ as }) => {
+  test('3, 11, 30: Add client shows the row at once, at the top, once, and blocks duplicate names', async ({ as }) => {
     const page = await as('admin');
     await page.goto('/manage?tab=clients');
     const name = `E2E Client ${uid()}`;
@@ -22,8 +22,8 @@ test.describe('Manage > Clients', () => {
     await add.dblclick();
     await expect(dialog).toBeHidden();
 
-    // Appears without a reload, as the last row.
-    const last = page.locator(`${clientsTable} tbody tr`).last();
+    // Appears without a reload, as the first row.
+    const last = page.locator(`${clientsTable} tbody tr`).first();
     await expect(last.getByLabel(/^Name of PXL-/)).toHaveValue(name);
     await expect(toast(page)).toContainText(name);
     expect(Number(one('select count(*) from clients'))).toBe(before + 1);
@@ -35,9 +35,9 @@ test.describe('Manage > Clients', () => {
     await expect(dialog.getByRole('button', { name: 'Add client' })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-    // 30: ascending, the new client code is the highest and listed last.
-    const codes = await page.locator(`${clientsTable} tbody tr td:nth-child(2)`).allInnerTexts();
-    expect(codes.at(-1)).toBe(one(`select client_code from clients where name = ${q(name)}`));
+    // Newest client ID first: the new code is the highest and listed first, and the list runs downwards.
+    const codes = await page.locator(`${clientsTable} tbody tr td:nth-child(1)`).allInnerTexts();
+    expect(codes[0]).toBe(one(`select client_code from clients where name = ${q(name)}`));
   });
 
   test('12: renaming a client names the new record in the toast; 10: empty name reverts with a message', async ({ as }) => {
@@ -121,16 +121,15 @@ test.describe('Manage > Tasks', () => {
     await expect(page.getByLabel(`Start day of ${code}`)).toHaveValue(String(start));
   });
 
-  test('9: Owner is chosen from the team and When from labels that match the days', async ({ as }) => {
+  test('9: Owner is chosen from the team and When is typed text that matches the days', async ({ as }) => {
     const page = await as('admin');
     await page.goto('/manage?tab=tasks');
     const row = page.locator('#mTasks tbody tr').first();
     const code = (await row.locator('td:nth-child(3)').innerText()).trim();
     await expect(page.getByLabel(`Owner of ${code}`)).toHaveCount(0);
     await expect(page.getByLabel(`Add an owner to ${code}`)).toBeVisible();
-    const options = await page.getByLabel(`When for ${code}`).locator('option').allInnerTexts();
-    expect(options.length).toBeGreaterThan(0);
-    for (const o of options) expect(o).toMatch(/^(Day \d+|Days \d+-\d+|By Day \d+)( after onboarding)?$/i);
+    const when = await page.getByLabel(`When for ${code}`).inputValue();
+    expect(when).toMatch(/^(Day \d+|Days \d+-\d+|By Day \d+)( after onboarding)?$/i);
   });
 
   test('6: Add phase adds a second phase with its first task; 13: archiving the task asks first', async ({ as }) => {

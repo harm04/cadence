@@ -1691,3 +1691,12 @@ begin
   return jsonb_build_object('trackerCells', v_entries, 'ownTasks', v_own);
 end
 $$;
+
+-- ---------------------------------------------------------------------
+-- Trigger functions are never called by clients. Revoking execute keeps them out of the
+-- API (already applied in production; safe to run again).
+-- ---------------------------------------------------------------------
+revoke execute on function public.enforce_member_task_rules() from public, anon, authenticated;
+revoke execute on function public.enforce_tracker_approvals() from public, anon, authenticated;
+revoke execute on function public.guard_chat_message_edit() from public, anon, authenticated;
+revoke execute on function public.guard_users_profile() from public, anon, authenticated;

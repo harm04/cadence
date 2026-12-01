@@ -9,7 +9,8 @@ import { getChatSound, onChatSound, openChannelId, playChime } from '@/lib/chat/
  * Team chat unread count. Starts from the server count, then refreshes
  * whenever a message arrives in one of my channels or I read a channel.
  * A new message in a channel that is not open plays the chime (if sound is
- * on) and shows a browser notification (if allowed) on every page (spec 3.5).
+ * on) and shows a browser notification (if allowed) on every page, whether the
+ * tab is in front or not (spec 3.5).
  */
 export function UnreadBadge({ userId, initial, sound }: { userId: string; initial: number; sound: boolean }) {
   const [count, setCount] = useState(initial);
@@ -50,7 +51,7 @@ export function UnreadBadge({ userId, initial, sound }: { userId: string; initia
           const open = openChannelId(pathRef.current) === row.channel_id && document.visibilityState === 'visible';
           if (open) return;
           if (soundRef.current) playChime();
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             try {
               const n = new Notification('New message in Team chat', {
                 body: (row.body ?? 'Shared an item or a file').slice(0, 140),

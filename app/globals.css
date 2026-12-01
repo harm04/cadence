@@ -343,39 +343,6 @@
     width: 14px;
     height: 14px;
   }
-  .live {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    background: var(--paper);
-    color: var(--ink-2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 5px 10px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-  }
-  .live .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #1e9e4a;
-  }
-  .live[data-state='live'] .dot {
-    animation: cad-live 2.4s ease-in-out infinite;
-  }
-  .live[data-state='offline'] .dot {
-    background: #d39b2a;
-  }
-  .live[data-state='connecting'] .dot {
-    background: #c9cdd6;
-  }
-  .live[data-state='connecting'] {
-    color: var(--muted);
-  }
-
   /* ---------- Sidebar ---------- */
   .side {
     background: var(--side-bg);
@@ -1452,15 +1419,6 @@
   from {
     opacity: 0;
     transform: translateY(6px);
-  }
-}
-@keyframes cad-live {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(30, 158, 74, 0.28);
-  }
-  50% {
-    box-shadow: 0 0 0 4px rgba(30, 158, 74, 0);
   }
 }
 @keyframes cad-flash {
@@ -3639,11 +3597,6 @@ input[type='checkbox']:active {
     animation: none;
   }
 }
-/* LIVE keeps one width in every state, so the top bar never shifts (QA item 29). */
-.live {
-  min-width: 108px;
-  justify-content: center;
-}
 /* Sidebar footer: the name takes the free space and the sign-out button keeps a fixed spot (QA item 19). */
 .me {
   min-height: 52px;
@@ -3830,4 +3783,25 @@ tr.row-pending {
     width: 100%;
     opacity: 0.5;
   }
+}
+
+/* Desktop notifications banner (round 7): one slim row under the top bar. */
+.notify-banner {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.notify-banner span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.notify-banner .btn {
+  flex: none;
 }

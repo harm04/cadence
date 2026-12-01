@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { StatusChip } from '@/components/ui/StatusChip';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
 import { useToast } from '@/components/ui/Toast';
+import { updateClientField } from '@/lib/actions/manage';
 import { setAssignment } from '@/lib/actions/weekly';
 import { formatDay } from '@/lib/domain/dates';
 import { weekRangeLabel } from '@/lib/domain/weeklyMessage';
@@ -237,9 +238,13 @@ export function Client360View({ data, editor, clients, members }: Props) {
                 <div className="k">Portal email</div>
                 <div>{c.portalEmail || 'Not set'}</div>
                 <div className="k">Data sheet</div>
-                <div>{linkOrText(c.sheetUrl, editor)}</div>
+                <div>
+                  <LinkField id={c.id} field="sheet_url" label="Data sheet" url={c.sheetUrl} editor={editor} />
+                </div>
                 <div className="k">Drive folder</div>
-                <div>{linkOrText(c.driveUrl, editor)}</div>
+                <div>
+                  <LinkField id={c.id} field="drive_url" label="Drive folder" url={c.driveUrl} editor={editor} />
+                </div>
               </div>
             </div>
           </section>
@@ -281,12 +286,90 @@ export function Client360View({ data, editor, clients, members }: Props) {
   );
 }
 
-function linkOrText(url: string | null, editor: boolean) {
-  if (!url) return 'Not set';
-  if (!editor) return <span className="text-muted">{url}</span>;
+/** A link in Details and links. Anyone who may edit clients can set or change it here (https:// only). */
+function LinkField({ id, field, label, url, editor }: { id: string; field: 'sheet_url' | 'drive_url'; label: string; url: string | null; editor: boolean }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(url ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    const v = value.trim();
+    if (v && !/^https:\/\/\S+$/i.test(v)) return setError('Use a full link that starts with https://');
+    setBusy(true);
+    const res = await updateClientField({ id, field, value: v });
+    setBusy(false);
+    if (!res.ok) return setError(res.fieldErrors?.value ?? res.error);
+    setEditing(false);
+    setError(null);
+    toast(v ? `${label} link saved` : `${label} link removed`);
+    router.refresh();
+  }
+
+  if (editing) {
+    return (
+      <div className="grid gap-1">
+        <div className="flex items-center gap-2">
+          <input
+            className="inp"
+            type="url"
+            autoFocus
+            value={value}
+            placeholder="https://"
+            aria-label={`${label} link`}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void save();
+              if (e.key === 'Escape') setEditing(false);
+            }}
+          />
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => void save()}>
+            Save
+          </Button>
+          <Button size="sm" variant="quiet" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </div>
+        {error ? (
+          <span className="err" role="alert">
+            {error}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
   return (
-    <a className="lnk" href={url} target="_blank" rel="noopener noreferrer">
-      {url.replace(/^https?:\/\//, '').slice(0, 48)}
-    </a>
+    <span className="flex items-center gap-2">
+      {url ? (
+        editor ? (
+          <a className="lnk" href={url} target="_blank" rel="noopener noreferrer">
+            {url.replace(/^https?:\/\//, '').slice(0, 48)}
+          </a>
+        ) : (
+          <span className="text-muted">{url}</span>
+        )
+      ) : (
+        'Not set'
+      )}
+      {editor ? (
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-label={`${url ? 'Change' : 'Set'} ${label} link`}
+          onClick={() => {
+            setValue(url ?? '');
+            setEditing(true);
+          }}
+        >
+          {url ? 'Change' : 'Set'}
+        </Button>
+      ) : null}
+    </span>
   );
 }

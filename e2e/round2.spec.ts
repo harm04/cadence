@@ -189,6 +189,7 @@ test('6: the day error does not change the row height or its neighbours', async 
   const code = (await row.locator('td:nth-child(3)').innerText()).trim();
   const heights = async () => Promise.all([row.boundingBox(), rows.nth(1).boundingBox()]);
   await expect(row).toBeVisible();
+  await page.waitForTimeout(500); // let the page settle (fonts, banners, row flashes) before measuring
   const [h0, n0] = await heights();
   const end = Number(one(`select offset_end_days from tasks_master where task_code = ${q(code)}`));
   const cell = page.getByLabel(`Start day of ${code}`);

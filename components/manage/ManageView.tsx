@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { Archive, Link2, UserX, X } from 'lucide-react';
+import { Archive, ExternalLink, Link2, UserX, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -37,7 +37,7 @@ import { isStaffEmail, STAFF_PORTAL_EMAIL_ERROR } from '@/lib/portal/staffEmail'
 import { plural } from '@/lib/format';
 import { useSerialMutations } from '@/lib/hooks/useSerialMutations';
 import { LIMITS, sameName, splitOwners, type ManageClient, type ManageMember, type ManagePhase, type ManageTask } from '@/lib/manage/types';
-import { whenOptions } from '@/lib/manage/when';
+import { parseWhen, WHEN_FORMS } from '@/lib/manage/when';
 import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
 import { IntegrationCards } from './IntegrationCards';
@@ -96,6 +96,8 @@ export function ManageView(props: ManageViewProps) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [projectsFor, setProjectsFor] = useState<{ id: string; short: string } | null>(null);
   const [clientModal, setClientModal] = useState<{ afterId: string | null } | null>(null);
+  /** What was typed, kept when an Add client is refused so nothing has to be typed again. */
+  const [clientDraft, setClientDraft] = useState<{ name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] } | null>(null);
   const [memberModal, setMemberModal] = useState<{ afterId: string | null } | null>(null);
   const [memberDraft, setMemberDraft] = useState<{ name: string; function: string; email: string } | null>(null);
   const [phaseModal, setPhaseModal] = useState(false);
@@ -278,6 +280,9 @@ export function ManageView(props: ManageViewProps) {
     if (field === 'portalEmail' && value && !EMAIL_RE.test(value)) {
       return rejectLocally('client', c.id, field, 'Enter a valid email address.');
     }
+    if ((field === 'sheetUrl' || field === 'driveUrl') && value && !/^https:\/\/\S+$/i.test(value)) {
+      return rejectLocally('client', c.id, field, 'Use a full link that starts with https://');
+    }
     if (field === 'portalEmail' && isStaffEmail(value, staffEmails)) {
       return rejectLocally('client', c.id, field, STAFF_PORTAL_EMAIL_ERROR);
     }
@@ -309,7 +314,8 @@ export function ManageView(props: ManageViewProps) {
       toast(out.error, { tone: 'error', duration: 6000 });
       return;
     }
-    toast(on ? `${c} assigned to ${who}` : `${c} removed from ${who}`);
+    if (on) toast(`${c} assigned to ${who}`);
+    else toast(`${c} removed from ${who}`, { action: { label: 'Undo', onClick: () => void toggleAssign(userId, clientId, true) }, duration: 8000 });
   }
 
   // ---------------------------------------------------------------- tasks
@@ -323,11 +329,18 @@ export function ManageView(props: ManageViewProps) {
     if (t[field] === value) return;
     if (field === 'title' && !String(value).trim()) return rejectLocally('task', t.id, field, 'Name the task.');
     if (field === 'start' || field === 'end') {
+      // The When label is rewritten from the new days, so an old complaint about it no longer applies.
+      setCellError(`task:${t.id}:when`, null);
       const n = Number(value);
       if (!Number.isInteger(n) || n < 0) return rejectLocally('task', t.id, field, 'Use a whole number of days, 0 or more.');
       const start = field === 'start' ? n : t.start;
       const end = field === 'end' ? n : t.end;
       if (end < start) return rejectLocally('task', t.id, field, `End day (${end}) must be on or after the start day (${start}).`);
+    }
+    let whenWindow: { start: number; end: number } | null = null;
+    if (field === 'when') {
+      whenWindow = parseWhen(String(value));
+      if (!whenWindow) return rejectLocally('task', t.id, field, `Use ${WHEN_FORMS}.`);
     }
     const input =
       field === 'title'
@@ -345,7 +358,7 @@ export function ManageView(props: ManageViewProps) {
       kind: 'task',
       row: t,
       field,
-      patch: { [field]: value } as Partial<ManageTask>,
+      patch: (whenWindow ? { when: String(value), start: whenWindow.start, end: whenWindow.end } : { [field]: value }) as Partial<ManageTask>,
       setRows: setTasks,
       call: () => updateTaskField(input),
       success: (saved) =>
@@ -552,13 +565,14 @@ export function ManageView(props: ManageViewProps) {
             <table className="tbl mtbl" id="mClients" style={{ minWidth: 1180 }}>
               <thead>
                 <tr>
-                  <th className="dhh" aria-label="Reorder" />
                   <th style={{ width: 84 }}>Client ID</th>
                   <th style={{ minWidth: 200 }}>Client name</th>
                   <th style={{ width: 140 }}>Onboarding</th>
                   <th style={{ width: 92 }}>New / Old</th>
                   <th style={{ width: 132 }}>Client type</th>
-                  <th style={{ width: 220 }}>Portal email</th>
+                  <th style={{ minWidth: 270 }}>Portal email</th>
+                  <th style={{ minWidth: 190 }}>Data sheet</th>
+                  <th style={{ minWidth: 190 }}>Drive folder</th>
                   <th style={{ minWidth: 260 }}>Assigned team</th>
                   <th style={{ width: 48 }} aria-label="Actions" />
                 </tr>
@@ -566,13 +580,13 @@ export function ManageView(props: ManageViewProps) {
               {clients.length === 0 ? (
                 <tbody>
                   <tr>
-                    <td colSpan={9} className="tbl-empty">
+                    <td colSpan={10} className="tbl-empty">
                       No clients yet. Use Add client to create the first one; it gets a Tracker row and a portal.
                     </td>
                   </tr>
                 </tbody>
               ) : (
-                <SortableBody ids={clients.map((c) => c.id)} onReorder={(ids, moved, over) => reorder('clients', ids, moved, over)}>
+                <SortableBody ids={clients.map((c) => c.id)} onReorder={() => undefined} disabled>
                   {clients.map((c) => {
                     const on = assignedTo.get(c.id) ?? [];
                     const members = team.filter((m) => !m.isAdmin);
@@ -585,7 +599,8 @@ export function ManageView(props: ManageViewProps) {
                         id={c.id}
                         name={clientLabel(c)}
                         highlight={highlight === c.id}
-                        onInsert={() => setClientModal({ afterId: c.id })}
+                        pending={c.id.startsWith('tmp-')}
+                        plain
                       >
                         <td className="font-semibold whitespace-nowrap">{c.code}</td>
                         <td>
@@ -654,6 +669,24 @@ export function ManageView(props: ManageViewProps) {
                               </button>
                             </span>
                           </div>
+                        </td>
+                        <td>
+                          <UrlCell
+                            value={c.sheetUrl}
+                            rev={revOf(c.id)}
+                            label={`Data sheet link of ${c.name}`}
+                            error={errOf('client', c.id, 'sheetUrl')}
+                            onSave={(v) => editClient(c, 'sheetUrl', v)}
+                          />
+                        </td>
+                        <td>
+                          <UrlCell
+                            value={c.driveUrl}
+                            rev={revOf(c.id)}
+                            label={`Drive folder link of ${c.name}`}
+                            error={errOf('client', c.id, 'driveUrl')}
+                            onSave={(v) => editClient(c, 'driveUrl', v)}
+                          />
                         </td>
                         <td>
                           <div className="achips">
@@ -797,13 +830,15 @@ export function ManageView(props: ManageViewProps) {
                         />
                       </td>
                       <td>
-                        <SelectCell
+                        <TextCell
                           value={t.when}
-                          options={[...new Set([...whenOptions(t.start, t.end), t.when])]}
+                          rev={revOf(t.id)}
                           label={`When for ${t.code}`}
-                          onChange={(v) => editTask(t, 'when', v)}
+                          placeholder="Day 5, By Day 10, Days 31-40"
+                          maxLength={80}
+                          error={errOf('task', t.id, 'when')}
+                          onSave={(v) => editTask(t, 'when', v)}
                         />
-                        <CellError msg={errOf('task', t.id, 'when')} />
                       </td>
                       <td>
                         <NumberCell
@@ -1049,13 +1084,36 @@ export function ManageView(props: ManageViewProps) {
         open={clientModal !== null}
         clients={clients}
         onClose={() => setClientModal(null)}
+        draft={clientDraft}
         onSave={async (v) => {
-          const afterId = clientModal?.afterId ?? null;
-          const res = await insertClient({ ...v, afterId });
-          if (!res.ok) return res;
-          remember([res.data]);
-          setClients((cs) => placeAfter(cs, afterId, res.data));
+          // The row shows at once at the top (newest client ID first), dimmed until the server answers.
+          const tmpId = `tmp-${crypto.randomUUID()}`;
+          const nextNo = Math.max(0, ...clients.map((c) => Number(c.code.slice(4)) || 0)) + 1;
+          const temp: ManageClient = {
+            id: tmpId,
+            code: `PXL-${String(nextNo).padStart(3, '0')}`,
+            name: v.name,
+            type: v.type,
+            newOld: 'New',
+            onboarding: v.onboarding,
+            portalEmail: '',
+            sheetUrl: '',
+            driveUrl: '',
+          };
+          setClientDraft(null);
+          setClients((cs) => [temp, ...cs]);
           setClientModal(null);
+          setHighlight(tmpId);
+          const res = await insertClient({ ...v, afterId: null });
+          if (!res.ok) {
+            setClients((cs) => cs.filter((c) => c.id !== tmpId));
+            setClientDraft(v);
+            setClientModal({ afterId: null });
+            toast(res.fieldErrors?.name ?? res.error, { tone: 'error', duration: 6000 });
+            return res;
+          }
+          remember([res.data]);
+          setClients((cs) => cs.map((c) => (c.id === tmpId ? res.data : c)));
           setHighlight(res.data.id);
           toast(`${clientLabel(res.data)} added · now in the Tracker`);
           refreshSoon();
@@ -1174,6 +1232,30 @@ function CellError({ msg }: { msg?: string }) {
           )
         : null}
     </>
+  );
+}
+
+/** A link cell: the text to edit, and an icon that opens the link in a new tab when one is set. */
+function UrlCell({ value, rev, label, error, onSave }: { value: string; rev: number; label: string; error?: string; onSave: (v: string) => void }) {
+  return (
+    <div className="flex items-center gap-1">
+      <div className="min-w-0 flex-1">
+        <TextCell value={value} rev={rev} label={label} placeholder="https://" maxLength={2000} error={error} onSave={onSave} />
+      </div>
+      {value ? (
+        <a
+          className="btn btn-quiet flex-none"
+          style={{ padding: 0, width: 28, height: 28, justifyContent: 'center' }}
+          href={value}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${label}`}
+          title="Open link in a new tab"
+        >
+          <ExternalLink size={14} aria-hidden="true" />
+        </a>
+      ) : null}
+    </div>
   );
 }
 
@@ -1393,11 +1475,13 @@ function ClientModal({
   clients,
   onClose,
   onSave,
+  draft,
 }: {
   open: boolean;
   clients: ManageClient[];
   onClose: () => void;
   onSave: (v: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] }) => Promise<ActionResult<unknown>>;
+  draft?: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] } | null;
 }) {
   const [name, setName] = useState('');
   const [onboarding, setOnboarding] = useState('');
@@ -1408,10 +1492,11 @@ function ClientModal({
   useEffect(() => {
     if (!open) return;
     setAttempted(false);
-    setName('');
-    setOnboarding(todayIst());
-    setType(CLIENT_TYPES[0]);
+    setName(draft?.name ?? '');
+    setOnboarding(draft?.onboarding ?? todayIst());
+    setType(draft?.type ?? CLIENT_TYPES[0]);
     setErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, setErrors]);
   const twin = name.trim() ? clients.find((c) => sameName(c.name, name)) : undefined;
   const ready = name.trim().length > 0 && !twin && /^\d{4}-\d{2}-\d{2}$/.test(onboarding);

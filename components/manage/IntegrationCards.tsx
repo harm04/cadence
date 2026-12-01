@@ -131,13 +131,18 @@ function KeyRow({ item, testable, onSaved }: { item: IntegrationSummary; testabl
                 Test
               </Button>
             ) : null}
+            <span className="flex-1" />
+            <span className="text-[11px] text-muted">{item.source === 'env' ? 'From server environment' : meta.hint}</span>
             {result ? (
-              <span className="text-[11px]" role="status" data-testid={`test-result-${item.key}`} style={{ color: result.ok ? 'var(--ok, inherit)' : 'var(--bad, #b42318)', overflowWrap: 'anywhere' }}>
+              <span
+                className="text-[11px]"
+                role="status"
+                data-testid={`test-result-${item.key}`}
+                style={{ flexBasis: '100%', color: result.ok ? 'var(--ok, inherit)' : 'var(--bad, #b42318)', overflowWrap: 'anywhere' }}
+              >
                 {result.text}
               </span>
             ) : null}
-            <span className="flex-1" />
-            <span className="text-[11px] text-muted">{item.source === 'env' ? 'From server environment' : meta.hint}</span>
           </>
         )}
       </div>

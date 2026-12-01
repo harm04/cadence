@@ -277,7 +277,7 @@ test('r7-1: typing When sets Start and End, and bad text shows the accepted form
   }
 });
 
-test('r7-4/5: newest client first, links editable in Manage and Client 360', async ({ as }) => {
+test('r7-4/5, r8-1: newest client first; no link columns in Manage; links set in Client 360', async ({ as }) => {
   const page = await as('admin');
   await page.goto('/manage?tab=clients');
   const codes = (await page.locator('#mClients tbody tr td:nth-child(1)').allInnerTexts()).map((c) => c.trim());
@@ -285,31 +285,36 @@ test('r7-4/5: newest client first, links editable in Manage and Client 360', asy
   expect(codes[0]).toBe(one(`select max(client_code) from clients where archived_at is null`));
   await expect(page.locator('#mClients .grip')).toHaveCount(0);
 
-  const row = page.locator('#mClients tbody tr').first();
-  const sheet = row.getByLabel(/^Data sheet link of/);
-  const drive = row.getByLabel(/^Drive folder link of/);
+  // Round 8: Manage has no Data sheet or Drive folder, in the table or in Add client.
+  await expect(page.locator('#mClients thead')).not.toContainText(/Data sheet|Drive folder/);
+  await expect(page.getByLabel(/^Data sheet link of/)).toHaveCount(0);
+  await expect(page.getByLabel(/^Drive folder link of/)).toHaveCount(0);
+  await page.getByRole('button', { name: '+ Add client' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add client' })).not.toContainText(/Data sheet|Drive folder/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
   const id = one(`select id from clients where client_code = ${q(codes[0]!)}`);
   const before = one(`select coalesce(sheet_url,'') || '|' || coalesce(drive_url,'') from clients where id = '${id}'`);
   try {
-    await sheet.fill('not a link');
-    await sheet.press('Enter');
-    await expect(page.locator('.cell-err')).toContainText('https://');
-    await sheet.fill('http://insecure.example.test/x');
-    await sheet.press('Enter');
-    await expect(page.locator('.cell-err')).toContainText('https://');
-    await sheet.fill('https://sheet.example.test/d/1');
-    await sheet.press('Enter');
-    await drive.fill('https://drive.example.test/f/1');
-    await drive.press('Enter');
-    await expect.poll(() => one(`select sheet_url || '|' || drive_url from clients where id = '${id}'`)).toBe('https://sheet.example.test/d/1|https://drive.example.test/f/1');
-    await expect(row.getByRole('link', { name: /^Open Data sheet link/ })).toHaveAttribute('target', '_blank');
-
+    sql(`update clients set sheet_url = null, drive_url = null where id = '${id}'`);
     await page.goto(`/clients/${codes[0]}`);
-    await expect(page.getByRole('link', { name: /sheet.example.test/ })).toBeVisible();
-    await page.getByRole('button', { name: 'Change Data sheet link' }).click();
-    await page.getByLabel('Data sheet link').fill('nope');
+    // https only, with an inline error.
+    await page.getByRole('button', { name: 'Set Data sheet link' }).click();
+    await page.getByLabel('Data sheet link').fill('http://insecure.example.test/x');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.locator('.err')).toContainText('https://');
+    await page.getByLabel('Data sheet link').fill('https://sheet.example.test/d/1');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => one(`select sheet_url from clients where id = '${id}'`)).toBe('https://sheet.example.test/d/1');
+    await page.getByRole('button', { name: 'Set Drive folder link' }).click();
+    await page.getByLabel('Drive folder link').fill('https://drive.example.test/f/1');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => one(`select drive_url from clients where id = '${id}'`)).toBe('https://drive.example.test/f/1');
+
+    const link = page.getByRole('link', { name: /sheet.example.test/ });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('target', '_blank');
+    await page.getByRole('button', { name: 'Change Data sheet link' }).click();
     await page.getByLabel('Data sheet link').fill('https://sheet.example.test/d/2');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect.poll(() => one(`select sheet_url from clients where id = '${id}'`)).toBe('https://sheet.example.test/d/2');
@@ -373,4 +378,59 @@ test('r7b: the Test result line does not move the row below', async ({ as }) => 
   test.skip((await lines.count()) === 0, 'no AI key rows');
   const h = await lines.first().boundingBox();
   expect(h!.height).toBeGreaterThanOrEqual(15);
+});
+
+test('r8-2: the chat landing page never shows the old empty box', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/chat');
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
+  await expect(page.getByLabel('Conversations')).toContainText('Direct messages');
+});
+
+test('r8-2: a member in no channel and no DM sees the chat shell with the Direct messages list', async ({ as }) => {
+  const { ACCOUNTS } = await import('./env');
+  const member = one(`select id from users_profile where work_email = ${q(ACCOUNTS.member.email)}`);
+  const saved = sql(`select channel_id || ',' || last_read_at from chat_members where user_id = '${member}'`);
+  try {
+    sql(`delete from chat_members where user_id = '${member}'`);
+    const page = await as('member');
+    await page.goto('/chat');
+    await expect(page.getByLabel('Conversations')).toContainText('Direct messages');
+    await expect(page.getByText('Pick a channel or a teammate to start.')).toBeVisible();
+    await expect(page.getByText('You are not in any channel yet')).toHaveCount(0);
+  } finally {
+    for (const row of saved) {
+      const [ch, at] = row.split(',');
+      sql(`insert into chat_members (channel_id, user_id, last_read_at) values ('${ch}', '${member}', '${at}') on conflict do nothing`);
+    }
+  }
+});
+
+test('r8-2: a member with only a direct message lands in it and can reply', async ({ as }) => {
+  const { ACCOUNTS } = await import('./env');
+  const member = one(`select id from users_profile where work_email = ${q(ACCOUNTS.member.email)}`);
+  const other = one(`select id from users_profile where id <> '${member}' and is_active order by sort_order limit 1`);
+  const saved = sql(`select channel_id || ',' || last_read_at from chat_members where user_id = '${member}'`);
+  const dm = one(`insert into chat_channels (name, is_dm, is_group) values (null, true, false) returning id`);
+  try {
+    sql(`delete from chat_members where user_id = '${member}'`);
+    sql(`insert into chat_members (channel_id, user_id) values ('${dm}', '${member}'), ('${dm}', '${other}')`);
+    sql(`insert into chat_messages (channel_id, sender_id, body) values ('${dm}', '${other}', 'hello from the other side')`);
+    const page = await as('member');
+    await page.goto('/chat');
+    await expect(page).toHaveURL(new RegExp(`/chat/${dm}`));
+    await expect(page.getByText('hello from the other side')).toBeVisible();
+    const box = page.getByRole('textbox').last();
+    await box.fill('replying from e2e');
+    await box.press('Enter');
+    await expect(page.getByText('replying from e2e')).toBeVisible();
+  } finally {
+    sql(`delete from chat_messages where channel_id = '${dm}'`);
+    sql(`delete from chat_members where channel_id = '${dm}'`);
+    sql(`delete from chat_channels where id = '${dm}'`);
+    for (const row of saved) {
+      const [ch, at] = row.split(',');
+      sql(`insert into chat_members (channel_id, user_id, last_read_at) values ('${ch}', '${member}', '${at}') on conflict do nothing`);
+    }
+  }
 });

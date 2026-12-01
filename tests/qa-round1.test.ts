@@ -681,11 +681,13 @@ describe('QA round 7', () => {
     expect(view).toContain('plain');
   });
 
-  it('Data sheet and Drive folder links are editable in Manage and Client 360, https only', async () => {
+  it('Data sheet and Drive folder links are set in Client 360 only, https only', async () => {
     const view = read('components/manage/ManageView.tsx');
-    expect(view).toContain('Data sheet link of');
-    expect(view).toContain('Drive folder link of');
-    expect(view).toContain('Use a full link that starts with https://');
+    expect(view).not.toContain('Data sheet link of');
+    expect(view).not.toContain('Drive folder link of');
+    expect(view).not.toContain('UrlCell');
+    expect(view).not.toContain('sheetUrl');
+    expect(read('lib/manage/types.ts')).not.toContain('sheet_url');
     const c360 = read('components/clients/Client360View.tsx');
     expect(c360).toContain('LinkField');
     expect(c360).toContain("field=\"sheet_url\"");
@@ -706,7 +708,7 @@ describe('QA round 7', () => {
 
   it('the Pilot guide covers the round 7 changes', async () => {
     const { HELP_GUIDE } = await import('@/lib/pilot/guide');
-    for (const t of ['By Day N', 'Days A-B', 'Data sheet', 'Drive folder', 'newest client ID', 'Chat sound is on by default', 'Desktop notifications', 'no longer has a LIVE', 'key icon', 'Copy portal link icon']) {
+    for (const t of ['By Day N', 'Days A-B', 'Data sheet', 'Drive folder', 'they are set in Client 360', 'newest client ID', 'Chat sound is on by default', 'Desktop notifications', 'no longer has a LIVE', 'key icon', 'Copy portal link icon']) {
       expect(HELP_GUIDE, t).toContain(t);
     }
     expect(HELP_GUIDE).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`));
@@ -726,7 +728,7 @@ describe('QA round 7b', () => {
     expect(inventsNumbers(a1, q1, isHowToQuestion(q1) ? guideNumbers() : undefined)).toBe(false);
 
     const q2 = "where do I add a client's data sheet and drive folder link";
-    const a2 = 'In Manage > Clients, the Data sheet and Drive folder columns take an https:// link. New clients such as PXL-030 appear at the top.';
+    const a2 = 'Open Client 360 for the client; Details and links has Set and Change for the Data sheet and Drive folder, as https:// links. New clients such as PXL-030 appear at the top of Manage > Clients.';
     expect(isHowToQuestion(q2)).toBe(true);
     expect(inventsNumbers(a2, q2, isHowToQuestion(q2) ? guideNumbers() : undefined)).toBe(false);
 

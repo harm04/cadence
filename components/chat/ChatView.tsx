@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
-import { Bell, BellOff, FileText, Hash, Image as ImageIcon, Link2, Paperclip, Pencil, Plus, Send, Trash2, User, X } from 'lucide-react';
+import { Bell, BellOff, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Send, Trash2, User, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -44,6 +44,7 @@ import { addBusinessDays, formatDay, formatTimeIst, todayIst } from '@/lib/domai
 import { ShareModal, type PickedShare } from './ShareModal';
 import { GroupModal } from './GroupModal';
 import { AttachmentPreview } from './AttachmentPreview';
+import { ChatSidebar } from './ChatSidebar';
 
 export interface ChatChannelItem {
   id: string;
@@ -394,63 +395,18 @@ export function ChatView({ me, channels, people, dms, current, initial, initialU
   let lastDay = '';
   return (
     <div className="chat">
-      <aside className="cside" aria-label="Conversations">
-        <div className="csec">
-          <span>Channels</span>
-        </div>
-        {channels.map((c) => {
-          const n = unreads[c.id] ?? 0;
-          return (
-            <Link
-              key={c.id}
-              href={`/chat/${c.id}`}
-              className={`citem ${c.id === current.id ? 'on' : ''} ${n ? 'unr' : ''}`}
-              aria-current={c.id === current.id ? 'page' : undefined}
-            >
-              <Hash aria-hidden="true" />
-              <span className="grow">{c.name}</span>
-              {n ? (
-                <b className="ub" aria-label={`${n} unread`}>
-                  {n > 99 ? '99+' : n}
-                </b>
-              ) : null}
-            </Link>
-          );
-        })}
-        {canCreateGroup ? (
-          <button type="button" className="citem add" onClick={() => setGroupOpen(true)}>
-            <Plus aria-hidden="true" />
-            <span>Create group</span>
-          </button>
-        ) : null}
-        <div className="csec">
-          <span>Direct messages</span>
-        </div>
-        {people
-          .filter((p) => p.id !== me.id && p.active)
-          .map((p) => {
-            const chId = dms[p.id];
-            const n = chId ? (unreads[chId] ?? 0) : 0;
-            const on = chId === current.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                className={`citem ${on ? 'on' : ''} ${n ? 'unr' : ''}`}
-                aria-current={on ? 'page' : undefined}
-                onClick={() => void openDm(p.id)}
-              >
-                <span className={`pres ${online.has(p.id) ? 'on' : ''}`} aria-label={online.has(p.id) ? 'Online' : 'Away'} />
-                <span className="grow">{p.shortName}</span>
-                {n ? (
-                  <b className="ub" aria-label={`${n} unread`}>
-                    {n}
-                  </b>
-                ) : null}
-              </button>
-            );
-          })}
-      </aside>
+      <ChatSidebar
+        me={me}
+        channels={channels}
+        people={people}
+        dms={dms}
+        unreads={unreads}
+        currentId={current.id}
+        online={online}
+        canCreateGroup={canCreateGroup}
+        onCreateGroup={() => setGroupOpen(true)}
+        onOpenDm={(id) => void openDm(id)}
+      />
 
       <section
         className={`cmain ${dragging ? 'chat-drop' : ''}`}

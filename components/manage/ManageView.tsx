@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { Archive, ExternalLink, Link2, UserX, X } from 'lucide-react';
+import { Archive, Link2, UserX, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -265,8 +265,6 @@ export function ManageView(props: ManageViewProps) {
     newOld: 'status_new_old',
     onboarding: 'onboarding_date',
     portalEmail: 'portal_email',
-    sheetUrl: 'sheet_url',
-    driveUrl: 'drive_url',
   } as const;
 
   function editClient(c: ManageClient, field: keyof typeof CLIENT_DB, raw: string) {
@@ -279,9 +277,6 @@ export function ManageView(props: ManageViewProps) {
     }
     if (field === 'portalEmail' && value && !EMAIL_RE.test(value)) {
       return rejectLocally('client', c.id, field, 'Enter a valid email address.');
-    }
-    if ((field === 'sheetUrl' || field === 'driveUrl') && value && !/^https:\/\/\S+$/i.test(value)) {
-      return rejectLocally('client', c.id, field, 'Use a full link that starts with https://');
     }
     if (field === 'portalEmail' && isStaffEmail(value, staffEmails)) {
       return rejectLocally('client', c.id, field, STAFF_PORTAL_EMAIL_ERROR);
@@ -570,9 +565,7 @@ export function ManageView(props: ManageViewProps) {
                   <th style={{ width: 140 }}>Onboarding</th>
                   <th style={{ width: 92 }}>New / Old</th>
                   <th style={{ width: 132 }}>Client type</th>
-                  <th style={{ minWidth: 270 }}>Portal email</th>
-                  <th style={{ minWidth: 190 }}>Data sheet</th>
-                  <th style={{ minWidth: 190 }}>Drive folder</th>
+                  <th style={{ width: 240 }}>Portal email</th>
                   <th style={{ minWidth: 260 }}>Assigned team</th>
                   <th style={{ width: 48 }} aria-label="Actions" />
                 </tr>
@@ -669,24 +662,6 @@ export function ManageView(props: ManageViewProps) {
                               </button>
                             </span>
                           </div>
-                        </td>
-                        <td>
-                          <UrlCell
-                            value={c.sheetUrl}
-                            rev={revOf(c.id)}
-                            label={`Data sheet link of ${c.name}`}
-                            error={errOf('client', c.id, 'sheetUrl')}
-                            onSave={(v) => editClient(c, 'sheetUrl', v)}
-                          />
-                        </td>
-                        <td>
-                          <UrlCell
-                            value={c.driveUrl}
-                            rev={revOf(c.id)}
-                            label={`Drive folder link of ${c.name}`}
-                            error={errOf('client', c.id, 'driveUrl')}
-                            onSave={(v) => editClient(c, 'driveUrl', v)}
-                          />
                         </td>
                         <td>
                           <div className="achips">
@@ -1097,8 +1072,6 @@ export function ManageView(props: ManageViewProps) {
             newOld: 'New',
             onboarding: v.onboarding,
             portalEmail: '',
-            sheetUrl: '',
-            driveUrl: '',
           };
           setClientDraft(null);
           setClients((cs) => [temp, ...cs]);
@@ -1232,30 +1205,6 @@ function CellError({ msg }: { msg?: string }) {
           )
         : null}
     </>
-  );
-}
-
-/** A link cell: the text to edit, and an icon that opens the link in a new tab when one is set. */
-function UrlCell({ value, rev, label, error, onSave }: { value: string; rev: number; label: string; error?: string; onSave: (v: string) => void }) {
-  return (
-    <div className="flex items-center gap-1">
-      <div className="min-w-0 flex-1">
-        <TextCell value={value} rev={rev} label={label} placeholder="https://" maxLength={2000} error={error} onSave={onSave} />
-      </div>
-      {value ? (
-        <a
-          className="btn btn-quiet flex-none"
-          style={{ padding: 0, width: 28, height: 28, justifyContent: 'center' }}
-          href={value}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open ${label}`}
-          title="Open link in a new tab"
-        >
-          <ExternalLink size={14} aria-hidden="true" />
-        </a>
-      ) : null}
-    </div>
   );
 }
 

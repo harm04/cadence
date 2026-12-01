@@ -158,3 +158,19 @@ export function dayLabel(day: string, today: string, yesterday: string, formatte
   if (day === yesterday) return `Yesterday, ${formatted}`;
   return formatted;
 }
+
+/**
+ * Where /chat opens: #general; else a conversation with unread messages (channels or direct messages);
+ * else the first conversation I belong to, channels before direct messages; else null (show the chat shell).
+ * `list` is in creation order and holds only what this person can see.
+ */
+export function chooseChatLanding(
+  list: ReadonlyArray<{ id: string; name: string | null; isDm: boolean }>,
+  unreads: Readonly<Record<string, number>>,
+): string | null {
+  const general = list.find((c) => !c.isDm && c.name === 'general');
+  if (general) return general.id;
+  const unread = list.find((c) => (unreads[c.id] ?? 0) > 0);
+  if (unread) return unread.id;
+  return (list.find((c) => !c.isDm) ?? list[0])?.id ?? null;
+}

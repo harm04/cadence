@@ -548,4 +548,21 @@ values ((select client_a from ids), 'staff-polluted@client.example.test', '00000
 select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
 select pg_temp.expect(public.portal_client_id() is null, 'round 6: staff session is not a portal user');
 
+-- Round 8: a newly added active member is in #general at once, and reactivating re-joins it.
+select pg_temp.act_as(null);
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000d1', 'new-member@agency.example.test');
+insert into public.users_profile (id, name, short_name, role, function, work_email, sort_order)
+values ('00000000-0000-0000-0000-0000000000d1', 'New Member', 'NewM', 'member', 'Test', 'new-member@agency.example.test', 99);
+select pg_temp.expect(
+  exists (select 1 from public.chat_members m join public.chat_channels c on c.id = m.channel_id
+           where c.name = 'general' and not c.is_dm and m.user_id = '00000000-0000-0000-0000-0000000000d1'),
+  'round 8: a new active member is in #general');
+update public.users_profile set is_active = false where id = '00000000-0000-0000-0000-0000000000d1';
+delete from public.chat_members where user_id = '00000000-0000-0000-0000-0000000000d1';
+update public.users_profile set is_active = true where id = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.expect(
+  exists (select 1 from public.chat_members m join public.chat_channels c on c.id = m.channel_id
+           where c.name = 'general' and not c.is_dm and m.user_id = '00000000-0000-0000-0000-0000000000d1'),
+  'round 8: reactivating a member re-joins #general');
+
 rollback;

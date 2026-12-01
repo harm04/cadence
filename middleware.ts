@@ -47,19 +47,21 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isPortalPath(pathname)) {
-    if (!user || !supabase) {
-      // /p?email= is the link admins share: keep the prefill when the visitor is sent to sign in.
+    // /p?email= is the link admins share: keep the prefill whenever the visitor is sent to sign in,
+    // including a signed-in staff session (not a portal user), which then sees the gate with the email filled in.
+    const signInUrl = (withExpired: boolean) => {
       const email = pathname === '/p' ? prefillEmail(request.nextUrl.searchParams.get('email')) : '';
       const q = new URLSearchParams();
-      if (expired) q.set('expired', '1');
+      if (withExpired) q.set('expired', '1');
       if (email) q.set('email', email);
-      return redirectTo(`/p/sign-in${q.size ? `?${q}` : ''}`);
-    }
+      return `/p/sign-in${q.size ? `?${q}` : ''}`;
+    };
+    if (!user || !supabase) return redirectTo(signInUrl(Boolean(expired)));
     const { data: clientId } = await supabase.rpc('portal_client_id');
-    if (!clientId) return redirectTo('/p/sign-in');
+    if (!clientId) return redirectTo(signInUrl(false));
     // Portal sessions last 30 days on a device (spec 6), then sign in again.
     if (sessionExpired(user.last_sign_in_at, new Date())) {
-      const out = NextResponse.redirect(new URL('/p/sign-in?expired=1', request.url));
+      const out = NextResponse.redirect(new URL(signInUrl(true), request.url));
       for (const c of request.cookies.getAll()) if (c.name.startsWith('sb-')) out.cookies.delete(c.name);
       return out;
     }

@@ -541,4 +541,11 @@ select pg_temp.expect(
     where (x->>'due')::date = (select ws from w2)),
   'item 2: the week''s first day shows in the Weekly table of both months the week touches');
 
+-- Round 6 item 4: a staff session is never a portal user, even if a portal row holds its id.
+select pg_temp.act_as(null);
+insert into public.client_portal_users (client_id, email, auth_user_id)
+values ((select client_a from ids), 'staff-polluted@client.example.test', '00000000-0000-0000-0000-000000000001');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect(public.portal_client_id() is null, 'round 6: staff session is not a portal user');
+
 rollback;

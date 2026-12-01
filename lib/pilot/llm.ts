@@ -58,6 +58,11 @@ export type LlmProviderKey = (typeof PROVIDERS)[number]['key'];
 /** Model found through the provider's models list after a 404, kept for the life of the server process. */
 const discovered = new Map<LlmProviderKey, string>();
 
+/** For tests: forget the model remembered after a fallback. */
+export function resetDiscoveredModels(): void {
+  discovered.clear();
+}
+
 export function modelsFor(key: LlmProviderKey): string[] {
   const p = PROVIDERS.find((x) => x.key === key)!;
   const override = (process.env[p.env] ?? '').trim();
@@ -67,84 +72,54 @@ export function modelsFor(key: LlmProviderKey): string[] {
 }
 
 /**
- * From a models list, the newest flash (Gemini) or chat (Groq) model. Pure, so it is tested.
- * Gemini: highest version among "gemini-N-flash" (no lite, image, audio, live or preview-only variants).
- * Groq: newest `created` among chat models (no speech, guard or embedding models).
+ * Models from a list, best first. Gemini: "gemini-N-flash" by version, highest first (no lite, image,
+ * audio, live or preview-only variants). Groq: chat models by `created`, newest first (no speech,
+ * guard or embedding models). Pure, so it is tested.
  */
-export function pickNewestModel(key: LlmProviderKey, list: Array<{ id: string; created?: number }>): string | null {
+export function rankModels(key: LlmProviderKey, list: Array<{ id: string; created?: number }>): string[] {
   const ids = list.map((m) => ({ ...m, id: m.id.replace(/^models\//, '') }));
   if (key === 'gemini') {
-    let best: { id: string; v: number[] } | null = null;
+    const found: Array<{ id: string; v: number[] }> = [];
     for (const m of ids) {
       const hit = /^gemini-(\d+(?:\.\d+)*)-flash$/.exec(m.id);
-      if (!hit) continue;
-      const v = hit[1]!.split('.').map(Number);
-      const newer = !best || v.some((n, i) => (n ?? 0) !== (best!.v[i] ?? 0) && (n ?? 0) > (best!.v[i] ?? 0) && v.slice(0, i).every((x, j) => x === (best!.v[j] ?? 0)));
-      if (newer) best = { id: m.id, v };
+      if (hit) found.push({ id: m.id, v: hit[1]!.split('.').map(Number) });
     }
-    return best?.id ?? null;
+    found.sort((x, y) => {
+      for (let i = 0; i < Math.max(x.v.length, y.v.length); i++) {
+        const d = (y.v[i] ?? 0) - (x.v[i] ?? 0);
+        if (d) return d;
+      }
+      return 0;
+    });
+    return found.map((f) => f.id);
   }
-  const chatModels = ids.filter((m) => !/whisper|guard|tts|orpheus|embed|playai|distil/i.test(m.id));
-  chatModels.sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
-  return chatModels[0]?.id ?? null;
+  return ids
+    .filter((m) => !/whisper|guard|tts|orpheus|embed|playai|distil/i.test(m.id))
+    .sort((x, y) => (y.created ?? 0) - (x.created ?? 0))
+    .map((m) => m.id);
 }
 
-/** One call to the provider's models list; the newest match is cached and logged. Never throws. */
-async function discoverModel(key: LlmProviderKey, apiKey: string): Promise<string | null> {
+export function pickNewestModel(key: LlmProviderKey, list: Array<{ id: string; created?: number }>): string | null {
+  return rankModels(key, list)[0] ?? null;
+}
+
+/** One call to the provider's models list. Never throws. */
+async function listModels(key: LlmProviderKey, apiKey: string): Promise<string[]> {
   const p = PROVIDERS.find((x) => x.key === key)!;
   try {
     const res = await fetch(p.listUrl, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const json = (await res.json().catch(() => ({}))) as { data?: Array<{ id: string; created?: number }> };
-    const id = pickNewestModel(key, json.data ?? []);
-    if (id) {
-      discovered.set(key, id);
-      console.error(`Pilot model discovered: provider=${key} model=${id}`);
-    }
-    return id;
+    return rankModels(key, json.data ?? []);
   } catch {
-    return null;
+    return [];
   }
 }
 
-export interface RunResult {
-  message: LlmMessage | null;
-  model: string;
-  status: number;
-  detail: string;
-  /** True when the model came from the models list after the configured one answered 404. */
-  discovered: boolean;
-}
-
-/**
- * Tries each model for a provider. When one is retired (400, 404 or 410) and no
- * environment override is set, asks the provider's models list once and tries
- * the newest matching model. Used by Pilot and by the Test button.
- */
-export async function runProvider(key: LlmProviderKey, apiKey: string, body: Record<string, unknown>): Promise<RunResult> {
-  const p = PROVIDERS.find((x) => x.key === key)!;
-  const pinned = Boolean((process.env[p.env] ?? '').trim());
-  const queue = [...modelsFor(key)];
-  const tried = new Set<string>();
-  let looked = false;
-  let last: RunResult = { message: null, model: queue[0] ?? '', status: 0, detail: '', discovered: false };
-  while (queue.length) {
-    const model = queue.shift()!;
-    if (tried.has(model)) continue;
-    tried.add(model);
-    const r = await callProvider(key, apiKey, model, body);
-    last = { ...r, model, discovered: discovered.get(key) === model && !p.models.includes(model) };
-    if (r.message) return last;
-    console.error(`Pilot model call failed: provider=${key} model=${model} status=${r.status}${r.detail ? ` detail=${r.detail}` : ''}`);
-    if (!RETIRED.has(r.status)) break;
-    if (!queue.length && !looked && !pinned) {
-      looked = true;
-      const id = await discoverModel(key, apiKey);
-      if (id && !tried.has(id)) queue.push(id);
-    }
-  }
-  return last;
-}
+/** Busy or failing provider: worth one more try, then the next model. */
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+/** Wait before the single retry. Tests set it to 0. */
+export const retry = { delayMs: 800 };
 
 const RETIRED = new Set([400, 404, 410]);
 
@@ -185,6 +160,59 @@ export async function callProvider(
   }
   const json = (await res.json().catch(() => ({}))) as { choices?: Array<{ message?: LlmMessage }> };
   return { status: res.status, message: json.choices?.[0]?.message ?? null, detail: '' };
+}
+
+export interface RunResult {
+  message: LlmMessage | null;
+  model: string;
+  status: number;
+  detail: string;
+  /** True when the model came from the models list because the configured ones failed. */
+  discovered: boolean;
+  /** Every model tried, in order. */
+  tried: string[];
+}
+
+/**
+ * Tries each model for a provider. A busy provider (429, 500, 502, 503, 504) gets one retry after a short
+ * pause; a retired model (400, 404, 410) moves on at once. When the configured models run out and no
+ * environment override is set, the provider's models list is read once and its newest matching
+ * models are tried in turn. The model that worked is remembered for the life of the process.
+ * Used by Pilot and by the Test button.
+ */
+export async function runProvider(key: LlmProviderKey, apiKey: string, body: Record<string, unknown>): Promise<RunResult> {
+  const p = PROVIDERS.find((x) => x.key === key)!;
+  const pinned = Boolean((process.env[p.env] ?? '').trim());
+  const queue = [...modelsFor(key)];
+  const tried: string[] = [];
+  let looked = false;
+  let last: RunResult = { message: null, model: queue[0] ?? '', status: 0, detail: '', discovered: false, tried };
+  while (queue.length) {
+    const model = queue.shift()!;
+    if (tried.includes(model)) continue;
+    tried.push(model);
+    let r = await callProvider(key, apiKey, model, body);
+    if (!r.message && RETRYABLE.has(r.status)) {
+      console.error(`Pilot model busy, retrying once: provider=${key} model=${model} status=${r.status}`);
+      await new Promise((res) => setTimeout(res, retry.delayMs));
+      r = await callProvider(key, apiKey, model, body);
+    }
+    last = { ...r, model, discovered: !p.models.includes(model), tried };
+    if (r.message) {
+      if (!p.models.includes(model) && !pinned && discovered.get(key) !== model) {
+        discovered.set(key, model);
+        console.error(`Pilot model discovered: provider=${key} model=${model}`);
+      }
+      return last;
+    }
+    console.error(`Pilot model call failed: provider=${key} model=${model} status=${r.status}${r.detail ? ` detail=${r.detail}` : ''}`);
+    if (!RETIRED.has(r.status) && !RETRYABLE.has(r.status)) break;
+    if (!queue.length && !looked && !pinned) {
+      looked = true;
+      queue.push(...(await listModels(key, apiKey)).filter((m) => !tried.includes(m)).slice(0, 3));
+    }
+  }
+  return last;
 }
 
 export async function chat(

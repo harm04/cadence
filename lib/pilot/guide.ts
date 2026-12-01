@@ -34,3 +34,36 @@ export const GUIDE_RULES = [
   `If the guide does not cover it, reply exactly: ${NOT_IN_GUIDE} Never invent pages, menus, tabs or buttons.`,
   HELP_GUIDE,
 ].join('\n');
+
+/** "how to use cadence", "help", "what can I do here", "getting started" and the like. */
+export function isOnboardingQuestion(raw: string): boolean {
+  const t = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!t) return false;
+  if (/^(help|help me|hi|hello|hey|start|get started|getting started|guide|tour|walkthrough|walk me through|onboarding|what is this|what is cadence)( please)?$/.test(t)) return true;
+  const data = /\b(how many|which|who|what is due|overdue|due this)\b/.test(t);
+  if (data) return false;
+  return (
+    /\b(use|using|start|navigate|learn)\b.*\b(cadence|this app|this tool|this)\b/.test(t) ||
+    /\bwhat (can|could|do) (i|we) (do|use|see) (here|in cadence|in this app)\b/.test(t) ||
+    /\bwhat can (you|pilot) do\b/.test(t) ||
+    /\bgetting started\b|\bwalk me through\b|\bhow does (cadence|this app|this) work\b/.test(t)
+  );
+}
+
+export const WALKTHROUGH = `Here is how Cadence is laid out. Everything is in the left sidebar.
+- Today: what needs attention today, in order (Admin only).
+- Tracker: every client against every task; click a cell to mark Done, Due or NA, or open the task drawer.
+- Weekly tables: each person's tasks for the week, with proof links.
+- Weekly links: all proof links from the weekly tables in one list.
+- Team chat: channels, groups and direct messages.
+- Client 360: one client's details on a single page.
+- Client reports: monthly report PDFs for each client.
+- Client portal: preview what a client sees, and copy the portal link.
+- Rules & blockers: how the tracker works, checklists and what is blocked.
+- Ops & playbook: automatic jobs, their health and what to do when something breaks.
+- Manage: clients, the master task list and the team, plus AI keys (Admin only).
+Ask me about live data, such as which tasks are overdue or how a client is doing.`;

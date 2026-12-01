@@ -10,3 +10,9 @@ export function prefillEmail(raw: string | null | undefined): string {
   const e = (raw ?? '').trim().slice(0, 254);
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : '';
 }
+
+/** The 6-digit sign-in code from whatever was typed or pasted ("123 456", "123-456"). Exactly 6 digits, else null. */
+export function normalizePortalCode(raw: unknown): string | null {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  return /^\d{6}$/.test(digits) ? digits : null;
+}

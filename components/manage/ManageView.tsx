@@ -33,6 +33,7 @@ import { setAssignment } from '@/lib/actions/weekly';
 import { copyText } from '@/lib/clipboard';
 import { todayIst } from '@/lib/domain/dates';
 import { portalLink } from '@/lib/portal/link';
+import { isStaffEmail, STAFF_PORTAL_EMAIL_ERROR } from '@/lib/portal/staffEmail';
 import { plural } from '@/lib/format';
 import { useSerialMutations } from '@/lib/hooks/useSerialMutations';
 import { LIMITS, sameName, splitOwners, type ManageClient, type ManageMember, type ManagePhase, type ManageTask } from '@/lib/manage/types';
@@ -87,6 +88,7 @@ export function ManageView(props: ManageViewProps) {
   const [archivedTasks, setArchivedTasks] = useState(props.archivedTasks);
   const [phases, setPhases] = useState(props.phases);
   const [team, setTeam] = useState(props.team);
+  const staffEmails = useMemo(() => [...team, ...props.inactiveTeam].map((m) => m.email), [team, props.inactiveTeam]);
   const [inactiveTeam, setInactiveTeam] = useState(props.inactiveTeam);
   const [assignments, setAssignments] = useState(props.assignments);
   const [phaseSeq, setPhaseSeq] = useState(props.phases[0]?.seq ?? 1);
@@ -275,6 +277,9 @@ export function ManageView(props: ManageViewProps) {
     }
     if (field === 'portalEmail' && value && !EMAIL_RE.test(value)) {
       return rejectLocally('client', c.id, field, 'Enter a valid email address.');
+    }
+    if (field === 'portalEmail' && isStaffEmail(value, staffEmails)) {
+      return rejectLocally('client', c.id, field, STAFF_PORTAL_EMAIL_ERROR);
     }
     void mutateRow({
       kind: 'client',
@@ -572,6 +577,7 @@ export function ManageView(props: ManageViewProps) {
                     const on = assignedTo.get(c.id) ?? [];
                     const members = team.filter((m) => !m.isAdmin);
                     const assigned = members.filter((m) => on.includes(m.id));
+                    const staffMail = isStaffEmail(c.portalEmail, staffEmails);
                     const free = members.filter((m) => !on.includes(m.id));
                     return (
                       <SortableRow
@@ -632,19 +638,19 @@ export function ManageView(props: ManageViewProps) {
                                 onSave={(v) => editClient(c, 'portalEmail', v)}
                               />
                             </div>
-                            <span title={c.portalEmail ? 'Copy the client portal link' : 'Add a portal email first'} className="inline-flex">
+                            <span title={staffMail ? STAFF_PORTAL_EMAIL_ERROR : c.portalEmail ? 'Copy portal link' : 'Add a portal email to enable'} className="inline-flex flex-none">
                               <button
                                 type="button"
-                                className="btn btn-quiet whitespace-nowrap"
+                                className="btn btn-quiet btn-icon"
+                                style={{ padding: 0, width: 28, height: 28, justifyContent: 'center' }}
                                 aria-label={`Copy portal link for ${c.name}`}
-                                disabled={!c.portalEmail}
+                                disabled={!c.portalEmail || staffMail}
                                 onClick={async () => {
                                   const r = await copyText(portalLink(window.location.origin, c.portalEmail));
                                   toast(r === 'copied' ? 'Portal link copied' : 'Could not copy. Select the link and copy it by hand.', r === 'copied' ? undefined : { tone: 'error' });
                                 }}
                               >
-                                <Link2 size={13} aria-hidden="true" />
-                                Copy portal link
+                                <Link2 size={14} aria-hidden="true" />
                               </button>
                             </span>
                           </div>

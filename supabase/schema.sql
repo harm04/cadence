@@ -430,6 +430,7 @@ returns uuid language sql stable security definer set search_path = '' as $$
   from public.client_portal_users u
   join public.clients c on c.id = u.client_id and c.archived_at is null
   where u.auth_user_id = auth.uid()
+    and not exists (select 1 from public.users_profile p where p.id = auth.uid())
   order by u.id
   limit 1
 $$;

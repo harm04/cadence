@@ -1,6 +1,6 @@
 import { expect, test, toast } from './fixtures';
 import { byValue } from './fixtures';
-import { one, q, uid } from './db';
+import { one, q, sql, uid } from './db';
 
 /** QA round 4: items 1 to 5. */
 
@@ -168,4 +168,57 @@ test('6: Copy portal link copies origin/p with the email, is disabled without on
 
   await page.goto('/portal-preview');
   await expect(page.getByTestId('portal-link')).toContainText('/p');
+});
+
+test('7: the copy button is a compact icon and the email keeps the room', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const row = page.locator('#mClients tbody tr').first();
+  const btn = row.getByRole('button', { name: /Copy portal link/ });
+  const b = await btn.boundingBox();
+  expect(b!.width).toBeLessThanOrEqual(36);
+  await expect(btn).toHaveText('');
+  const inp = await row.getByLabel(/^Portal email of/).boundingBox();
+  expect(inp!.width).toBeGreaterThan(b!.width * 3);
+  const tip = await btn.locator('xpath=..').getAttribute('title');
+  expect(tip === 'Copy portal link' || tip === 'Add a portal email to enable').toBe(true);
+});
+
+test('8: Pilot answers how-to questions with the walkthrough', async ({ as }) => {
+  sql(`delete from activity_log where entity_type = 'pilot'`); // the 20 per 10 minutes limit counts earlier runs
+  const page = await as('admin');
+  await page.goto('/today');
+  for (const q of ['how to use cadence', 'help', 'what can I do here', 'getting started']) {
+    const res = await page.request.post('/api/pilot', { data: { message: q, page: '/today' } });
+    const body = (await res.json()) as { reply: string };
+    expect(body.reply, q).toContain('Tracker');
+    expect(body.reply, q).toContain('Ops & playbook');
+    expect(body.reply, q).not.toContain('I can answer from Cadence data');
+  }
+});
+
+test('9: a staff email cannot be a client portal email, and nothing is sent or stored for it', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const row = page.locator('#mClients tbody tr').first();
+  const staff = one(`select work_email from users_profile where work_email is not null limit 1`);
+  const cell = row.getByLabel(/^Portal email of/);
+  await cell.fill(staff);
+  await cell.press('Enter');
+  await expect(page.locator('.cell-err')).toContainText('belongs to a team member');
+  expect(one(`select count(*) from clients where lower(portal_email) = lower(${q(staff)})`)).toBe('0');
+
+  // Older data: a staff email already stored on a client disables Copy portal link, with the reason as its tooltip.
+  const id = one(`select id from clients where archived_at is null order by sort_order limit 1`);
+  const before = one(`select coalesce(portal_email, '') from clients where id = '${id}'`);
+  sql(`update clients set portal_email = ${q(staff)} where id = '${id}'`);
+  try {
+    await page.reload();
+    const btn = page.locator('#mClients tbody tr').first().getByRole('button', { name: /Copy portal link/ });
+    await expect(btn).toBeDisabled();
+    await expect(btn.locator('xpath=..')).toHaveAttribute('title', "This email belongs to a team member. Use the client's own email.");
+  } finally {
+    sql(`update clients set portal_email = ${before ? q(before) : 'null'} where id = '${id}'`);
+  }
+  expect(one(`select count(*) from client_portal_users u join users_profile p on p.id = u.auth_user_id`)).toBe('0');
 });

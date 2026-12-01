@@ -1007,6 +1007,7 @@
     padding: 4px 6px;
     background: transparent;
     font-size: 12px;
+    text-overflow: ellipsis;
   }
   .cellin:hover {
     border-color: var(--line-2);

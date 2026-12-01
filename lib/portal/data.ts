@@ -127,21 +127,27 @@ export async function requestPortalCode(rawEmail: string, ip: string | null): Pr
   const row = (rows ?? []).find((r) => live.has(r.client_id));
   if (!row) return SENT_GENERIC;
 
+  // Staff accounts sign in on the staff page, never through the portal form. Checked before anything
+  // is written, so a staff auth id can never land in client_portal_users.auth_user_id.
   let authId = row.auth_user_id;
   if (!authId) {
     const { data: existing } = await admin.rpc('auth_user_id_by_email', { p_email: email });
     authId = existing ?? null;
-    if (!authId) {
-      const { data: created, error } = await admin.auth.admin.createUser({ email, email_confirm: true, app_metadata: { portal: true } });
-      if (error || !created.user) return { ok: false, error: 'We could not send a code right now. Try again in a few minutes.' };
-      authId = created.user.id;
-    }
+  }
+  const { data: staffByEmail } = await admin.from('users_profile').select('id').ilike('work_email', email).limit(1);
+  const { data: staffById } = authId ? await admin.from('users_profile').select('id').eq('id', authId).maybeSingle() : { data: null };
+  if (staffByEmail?.length || staffById) {
+    console.warn('portal: staff email requested portal code', row.client_id);
+    return SENT_GENERIC;
+  }
+  if (!authId) {
+    const { data: created, error } = await admin.auth.admin.createUser({ email, email_confirm: true, app_metadata: { portal: true } });
+    if (error || !created.user) return { ok: false, error: 'We could not send a code right now. Try again in a few minutes.' };
+    authId = created.user.id;
+  }
+  if (!row.auth_user_id) {
     await admin.from('client_portal_users').update({ auth_user_id: authId }).eq('email', email).is('auth_user_id', null);
   }
-
-  // Staff accounts sign in on the staff page, never through the portal form.
-  const { data: staff } = await admin.from('users_profile').select('id').eq('id', authId).maybeSingle();
-  if (staff) return SENT_GENERIC;
 
   const env = requirePublicEnv();
   const anon = createPlainClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {

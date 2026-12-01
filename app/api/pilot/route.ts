@@ -1,4 +1,4 @@
-import { GUIDE_RULES } from '@/lib/pilot/guide';
+import { GUIDE_RULES, isOnboardingQuestion, WALKTHROUGH } from '@/lib/pilot/guide';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { can } from '@/lib/auth/permissions';
@@ -63,7 +63,10 @@ export async function POST(request: Request) {
   let calls: ToolCall[] = [];
   let freeText: string | null = null;
   let model = 'rules';
-  try {
+  if (isOnboardingQuestion(message)) {
+    freeText = WALKTHROUGH;
+    model = 'guide';
+  } else try {
     const system: LlmMessage = {
       role: 'system',
       content: [
@@ -111,7 +114,7 @@ export async function POST(request: Request) {
   }
 
   // A model that answers in words is checked for invented numbers; a rule match can still run.
-  if (!calls.length && freeText && inventsNumbers(freeText, message)) {
+  if (!calls.length && freeText && model !== 'guide' && inventsNumbers(freeText, message)) {
     const intent = parseIntent(message);
     if (intent) calls = [intent];
     else freeText = `I only give numbers that come from Cadence data. ${HELP}`;

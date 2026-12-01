@@ -21,6 +21,7 @@ import {
 } from '@/lib/manage/types';
 import { defaultWhen, parseWhen, whenMatches } from '@/lib/manage/when';
 import { getSecret, maskSecret, saveSecret, type SecretKey } from '@/lib/settings';
+import { STAFF_PORTAL_EMAIL_ERROR } from '@/lib/portal/staffEmail';
 import { runProvider } from '@/lib/pilot/llm';
 import { todayIst } from '@/lib/domain/dates';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
@@ -84,6 +85,11 @@ export async function updateClientField(input: z.input<typeof clientField>): Pro
     if (field === 'name') {
       const clash = await clientNameClash(supabase, value, id);
       if (clash) return fail(clash, { value: clash });
+    }
+    if (field === 'portal_email' && value) {
+      // A staff email would let the portal form touch a staff account; refuse it here. Uses the service role: staff emails are not readable to every member.
+      const { data: staff } = await createAdminClient().from('users_profile').select('id').ilike('work_email', value.trim()).limit(1);
+      if (staff?.length) return fail(STAFF_PORTAL_EMAIL_ERROR, { value: STAFF_PORTAL_EMAIL_ERROR });
     }
     const patch =
       field === 'client_type'
@@ -769,11 +775,11 @@ export async function testIntegrationKey(input: z.input<typeof testInput>): Prom
       temperature: 0,
     }).catch(() => null);
     if (!r) return fail('No reply from the provider. Check the server has internet access.');
-    if (r.message) return ok({ message: `OK (HTTP ${r.status}, model ${r.model}${r.discovered ? ', found from the provider list' : ''})` });
+    if (r.message) return ok({ message: `OK (HTTP ${r.status}, model ${r.model}${r.discovered ? ', found from the provider list' : ''}${r.tried.length > 1 ? `; tried ${r.tried.join(', ')}` : ''})` });
     const last = r.status;
     const lastDetail = r.detail;
-    const why = last === 401 || last === 403 ? 'the key was rejected' : last === 404 || last === 400 ? 'the model id was not accepted (set GROQ_MODEL or GEMINI_MODEL)' : last === 429 ? 'rate limited' : 'the provider failed';
-    return fail(`HTTP ${last} (model ${r.model}): ${why}.${lastDetail ? ` ${lastDetail}` : ''}`);
+    const why = last === 401 || last === 403 ? 'the key was rejected' : last === 404 || last === 400 ? 'the model id was not accepted (set GROQ_MODEL or GEMINI_MODEL)' : last === 429 ? 'rate limited' : last === 503 || last === 500 || last === 502 || last === 504 ? 'the provider is busy, try again in a minute' : 'the provider failed';
+    return fail(`HTTP ${last} (tried ${r.tried.join(', ')}): ${why}.${lastDetail ? ` ${lastDetail}` : ''}`);
   } catch (err) {
     if (err instanceof AuthorityError) return fail(err.message);
     return fromUnknownError(err);

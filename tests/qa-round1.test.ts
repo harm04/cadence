@@ -492,7 +492,111 @@ describe('QA round 5: portal link and Pilot guide', () => {
   it('the Manage clients table has the copy button, disabled without an email', () => {
     const src = readFileSync(join(process.cwd(), 'components/manage/ManageView.tsx'), 'utf8');
     expect(src).toContain('Copy portal link');
-    expect(src).toContain('Add a portal email first');
+    expect(src).toContain('Add a portal email to enable');
+    expect(src).not.toContain('Copy portal link\n                              </button>');
     expect(src).toContain('Portal link copied');
+  });
+});
+
+describe('QA round 6', () => {
+  it('how-to and onboarding questions go to the guide, data questions do not', async () => {
+    const { isOnboardingQuestion, WALKTHROUGH } = await import('@/lib/pilot/guide');
+    for (const q of ['how to use cadence', 'How do I use this?', 'help', 'what can I do here', 'Getting started', 'how do i use cadence?', 'walk me through it']) {
+      expect(isOnboardingQuestion(q), q).toBe(true);
+    }
+    for (const q of ['how many clients are there', 'which tasks are overdue', 'What is due this week for Acme?', 'mark Acme Image Submission done']) {
+      expect(isOnboardingQuestion(q), q).toBe(false);
+    }
+    for (const s of ['Today', 'Tracker', 'Weekly tables', 'Weekly links', 'Team chat', 'Client 360', 'Client reports', 'Client portal', 'Rules & blockers', 'Ops & playbook', 'Manage']) {
+      expect(WALKTHROUGH).toContain(s);
+    }
+    expect(WALKTHROUGH).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  describe('busy provider', () => {
+    const ok = () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }), { status: 200 });
+    const busy = () => new Response(JSON.stringify({ error: { message: 'high demand' } }), { status: 503 });
+    const run = async (handler: (model: string, n: number) => Response) => {
+      const { runProvider, retry, resetDiscoveredModels } = await import('@/lib/pilot/llm');
+      resetDiscoveredModels();
+      retry.delayMs = 0;
+      delete process.env.GEMINI_MODEL;
+      const seen: string[] = [];
+      const orig = globalThis.fetch;
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/models'))
+          return new Response(JSON.stringify({ data: [{ id: 'models/gemini-3.8-flash' }, { id: 'models/gemini-3.7-flash' }, { id: 'models/gemini-3.6-flash' }] }), { status: 200 });
+        const model = JSON.parse(String(init?.body)).model as string;
+        seen.push(model);
+        return handler(model, seen.filter((m) => m === model).length);
+      }) as typeof fetch;
+      try {
+        return { r: await runProvider('gemini', 'k', { messages: [] }), seen };
+      } finally {
+        globalThis.fetch = orig;
+      }
+    };
+
+    it('retries once on 503 and succeeds on the same model', async () => {
+      const { r, seen } = await run((_m, n) => (n === 1 ? busy() : ok()));
+      expect(r.message?.content).toBe('ok');
+      expect(seen).toEqual(['gemini-3.8-flash', 'gemini-3.8-flash']);
+      expect(r.model).toBe('gemini-3.8-flash');
+    });
+
+    it('after the retry fails it tries the next flash model from the list and reports it', async () => {
+      const { r, seen } = await run((m) => (m === 'gemini-3.7-flash' ? ok() : busy()));
+      expect(r.message?.content).toBe('ok');
+      expect(r.model).toBe('gemini-3.7-flash');
+      expect(r.tried).toEqual(['gemini-3.8-flash', 'gemini-3.7-flash']);
+      expect(seen.filter((m) => m === 'gemini-3.8-flash').length).toBe(2);
+    });
+
+    it('when every model is busy it returns the last status and what it tried', async () => {
+      const { r } = await run(() => busy());
+      expect(r.message).toBeNull();
+      expect(r.status).toBe(503);
+      expect(r.tried).toEqual(['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash']);
+    });
+
+    it('a rejected key is not retried', async () => {
+      const { r, seen } = await run(() => new Response('{}', { status: 401 }));
+      expect(r.status).toBe(401);
+      expect(seen).toEqual(['gemini-3.8-flash']);
+    });
+  });
+});
+
+describe('QA round 6: staff emails and the portal', () => {
+  it('detects a staff email whatever its case or spacing', async () => {
+    const { isStaffEmail, STAFF_PORTAL_EMAIL_ERROR } = await import('@/lib/portal/staffEmail');
+    expect(isStaffEmail(' Lead@Agency.test ', ['lead@agency.test'])).toBe(true);
+    expect(isStaffEmail('owner@client.test', ['lead@agency.test', ''])).toBe(false);
+    expect(isStaffEmail('', [''])).toBe(false);
+    expect(STAFF_PORTAL_EMAIL_ERROR).toBe("This email belongs to a team member. Use the client's own email.");
+  });
+
+  it('saving a staff portal email is refused, and requestPortalCode checks staff before writing an auth id', () => {
+    const act = readFileSync(join(process.cwd(), 'lib/actions/manage.ts'), 'utf8');
+    expect(act).toContain('STAFF_PORTAL_EMAIL_ERROR');
+    const data = readFileSync(join(process.cwd(), 'lib/portal/data.ts'), 'utf8');
+    const fn = data.slice(data.indexOf('export async function requestPortalCode'), data.indexOf('export async function verifyPortalCode'));
+    const warn = fn.indexOf("console.warn('portal: staff email requested portal code'");
+    const write = fn.indexOf(".update({ auth_user_id: authId })");
+    expect(warn).toBeGreaterThan(0);
+    expect(write).toBeGreaterThan(warn);
+  });
+
+  it('the Manage button is disabled for a staff email with that message as its tooltip', () => {
+    const src = readFileSync(join(process.cwd(), 'components/manage/ManageView.tsx'), 'utf8');
+    expect(src).toContain('staffMail ? STAFF_PORTAL_EMAIL_ERROR');
+    expect(src).toContain('disabled={!c.portalEmail || staffMail}');
+  });
+
+  it('migration 003 keeps staff out of portal_client_id and clears stored staff ids', () => {
+    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/003_portal_staff_guard.sql'), 'utf8');
+    expect(sql).toContain('not exists (select 1 from public.users_profile');
+    expect(sql).toContain('set auth_user_id = null');
+    expect(readFileSync(join(process.cwd(), 'supabase/schema.sql'), 'utf8')).toContain('not exists (select 1 from public.users_profile p where p.id = auth.uid())');
   });
 });

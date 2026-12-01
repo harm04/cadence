@@ -1,4 +1,4 @@
-import { GUIDE_RULES, isOnboardingQuestion, WALKTHROUGH } from '@/lib/pilot/guide';
+import { GUIDE_RULES, guideNumbers, isHowToQuestion, isOnboardingQuestion, WALKTHROUGH } from '@/lib/pilot/guide';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { can } from '@/lib/auth/permissions';
@@ -114,7 +114,9 @@ export async function POST(request: Request) {
   }
 
   // A model that answers in words is checked for invented numbers; a rule match can still run.
-  if (!calls.length && freeText && model !== 'guide' && inventsNumbers(freeText, message)) {
+  // A how-to or where answer may repeat the numbers in the help guide (Day 5, Days 31-40, PXL-030); any other number is still refused.
+  const allowedFromGuide = isHowToQuestion(message) ? guideNumbers() : undefined;
+  if (!calls.length && freeText && model !== 'guide' && inventsNumbers(freeText, message, allowedFromGuide)) {
     const intent = parseIntent(message);
     if (intent) calls = [intent];
     else freeText = `I only give numbers that come from Cadence data. ${HELP}`;

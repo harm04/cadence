@@ -22,7 +22,7 @@ import {
 import { defaultWhen, parseWhen, whenMatches } from '@/lib/manage/when';
 import { getSecret, maskSecret, saveSecret, type SecretKey } from '@/lib/settings';
 import { STAFF_PORTAL_EMAIL_ERROR } from '@/lib/portal/staffEmail';
-import { runProvider } from '@/lib/pilot/llm';
+import { runProvider, TEST_BUDGET_MS } from '@/lib/pilot/llm';
 import { todayIst } from '@/lib/domain/dates';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
 import type { TaskMasterRow } from '@/lib/supabase/types';
@@ -773,8 +773,12 @@ export async function testIntegrationKey(input: z.input<typeof testInput>): Prom
       messages: [{ role: 'user', content: 'Reply with the word ok.' }],
       max_tokens: 5,
       temperature: 0,
-    }).catch(() => null);
+    }, { budgetMs: TEST_BUDGET_MS }).catch(() => null);
     if (!r) return fail('No reply from the provider. Check the server has internet access.');
+    if (r.timedOut) {
+      const [me, other] = parsed.data.key === 'gemini' ? ['Gemini', 'Groq'] : ['Groq', 'Gemini'];
+      return fail(`${me} did not answer within 15 seconds. It may be busy; try again or rely on ${other}.`);
+    }
     if (r.message) return ok({ message: `OK (HTTP ${r.status}, model ${r.model}${r.discovered ? ', found from the provider list' : ''}${r.tried.length > 1 ? `; tried ${r.tried.join(', ')}` : ''})` });
     const last = r.status;
     const lastDetail = r.detail;

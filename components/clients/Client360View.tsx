@@ -65,7 +65,8 @@ export function Client360View({ data, editor, clients, members }: Props) {
     if (!res.ok) {
       toast(res.error, { tone: 'error' });
       router.refresh();
-    } else toast(on ? `${c.name} assigned to ${short} · added to their weekly table` : `${c.name} removed from ${short}`);
+    } else if (on) toast(`${c.name} assigned to ${short} · added to their weekly table`);
+    else toast(`${c.name} removed from ${short}`, { action: { label: 'Undo', onClick: () => void assign(userId, true) }, duration: 8000 });
   }
 
   const weekEnd = new Date(Date.parse(`${data.weekStart}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);

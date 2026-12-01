@@ -222,3 +222,24 @@ test('9: a staff email cannot be a client portal email, and nothing is sent or s
   }
   expect(one(`select count(*) from client_portal_users u join users_profile p on p.id = u.auth_user_id`)).toBe('0');
 });
+
+test('10: a signed-in staff session opening a portal link lands on the gate with the email filled in', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/p?email=owner%40client.test');
+  await expect(page).toHaveURL(/\/p\/sign-in\?email=owner%40client\.test/);
+  await expect(page.locator('#inEmail')).toHaveValue('owner@client.test');
+});
+
+test('11: a pasted code with spaces becomes 6 digits in the code box', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto('/p/sign-in');
+  await page.evaluate(() => {
+    const el = document.getElementById('inCode') as HTMLInputElement;
+    el.hidden = false;
+    el.value = ' 123 456 ';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.locator('#inCode')).toHaveValue('123456');
+  await ctx.close();
+});

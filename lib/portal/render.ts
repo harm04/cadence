@@ -283,7 +283,7 @@ $('btnCode').disabled=true;msg('msgCode','Checking...');post('/p/sign-in/verify'
 $('btnEmail').onclick=send;$('inEmail').onkeydown=function(e){if(e.key==='Enter')send()};
 function checkEmail(show){var v=$('inEmail').value.trim(),ok=/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(v);$('inEmail').setAttribute('aria-invalid',show&&v&&!ok?'true':'false');if(show&&v&&!ok)msg('msgEmail','Enter a full email address, like name@company.com.',true);else if(ok||!v)msg('msgEmail','');return ok}
 $('inEmail').oninput=function(){checkEmail(false)};$('inEmail').onblur=function(){checkEmail(true)};
-$('btnCode').onclick=verify;$('inCode').onkeydown=function(e){if(e.key==='Enter')verify()};
+$('inCode').oninput=function(){var d=this.value.replace(/\\D/g,'').slice(0,6);if(this.value!==d)this.value=d};$('btnCode').onclick=verify;$('inCode').onkeydown=function(e){if(e.key==='Enter')verify()};
 $('btnOther').onclick=function(){step(false)};$('btnResend').onclick=function(){$('inEmail').value=email;step(false);send()};
 })();`;
 
@@ -298,7 +298,7 @@ export function renderGate(o: GateOptions): string {
         ? `We sent a 6-digit code to ${esc(preview.email)}. It works for 10 minutes.`
         : 'This client has no portal email yet. Add one in Manage so they can sign in.'
       : ''
-  }</p><label for="inCode">6-digit code</label><input id="inCode" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"${
+  }</p><label for="inCode">6-digit code</label><input id="inCode" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="14"${
     preview ? ' value="" placeholder="000000" disabled' : ''
   }><p class="msg" id="msgCode" role="status"></p><button type="button" class="btn btn-primary" id="btnCode"${
     preview ? ' disabled' : ''

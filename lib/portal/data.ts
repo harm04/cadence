@@ -2,6 +2,7 @@ import 'server-only';
 import { createClient as createPlainClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requirePublicEnv } from '@/lib/env';
+import { normalizePortalCode } from '@/lib/portal/link';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/types';
@@ -70,7 +71,6 @@ export async function signedReportUrl(path: string, download: string | null): Pr
 }
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254);
-const codeSchema = z.string().regex(/^\d{6}$/);
 
 async function attemptsFor(email: string): Promise<Attempt[]> {
   const admin = createAdminClient();
@@ -161,16 +161,16 @@ export async function requestPortalCode(rawEmail: string, ip: string | null): Pr
 /** Step 2: code. Signs the browser in (sets the session cookies) when it is right. */
 export async function verifyPortalCode(rawEmail: string, rawCode: string, ip: string | null): Promise<Decision> {
   const e = emailSchema.safeParse(rawEmail);
-  const c = codeSchema.safeParse(String(rawCode ?? '').replace(/\D/g, ''));
+  const code = normalizePortalCode(rawCode);
   if (!e.success) return { ok: false, error: 'Enter your email again.' };
-  if (!c.success) return { ok: false, error: 'Enter the 6-digit code from the email.' };
+  if (!code) return { ok: false, error: 'Enter the 6-digit code from the email.' };
   const email = normalizeEmail(e.data);
 
   const gate = decideVerify(await attemptsFor(email), new Date());
   if (!gate.ok) return { ok: false, error: gate.error };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.verifyOtp({ email, token: c.data, type: 'email' });
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
   if (error || !data.user) {
     await record(email, 'verify_fail', ip);
     return { ok: false, error: wrongCodeMessage(gate.triesLeft ?? 1) };

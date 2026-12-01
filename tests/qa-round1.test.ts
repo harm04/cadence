@@ -600,3 +600,32 @@ describe('QA round 6: staff emails and the portal', () => {
     expect(readFileSync(join(process.cwd(), 'supabase/schema.sql'), 'utf8')).toContain('not exists (select 1 from public.users_profile p where p.id = auth.uid())');
   });
 });
+
+describe('QA round 6b: portal redirect and 6-digit code', () => {
+  it('accepts exactly 6 digits, with spaces or dashes from a paste', async () => {
+    const { normalizePortalCode } = await import('@/lib/portal/link');
+    expect(normalizePortalCode('123456')).toBe('123456');
+    expect(normalizePortalCode(' 123 456 ')).toBe('123456');
+    expect(normalizePortalCode('123-456')).toBe('123456');
+    expect(normalizePortalCode('12345')).toBeNull();
+    expect(normalizePortalCode('1234567')).toBeNull();
+    expect(normalizePortalCode('12345678')).toBeNull();
+    expect(normalizePortalCode('abcdef')).toBeNull();
+    expect(normalizePortalCode(undefined)).toBeNull();
+  });
+
+  it('the gate cleans a pasted code to 6 digits and does not cut a spaced paste short', async () => {
+    const { renderGate } = await import('@/lib/portal/render');
+    const page = renderGate({ preview: null });
+    expect(page).not.toContain('maxlength="6"');
+    expect(page).toContain("$('inCode').oninput");
+    expect(page).toContain('.slice(0,6)');
+  });
+
+  it('every redirect to the portal sign-in keeps the email prefill', () => {
+    const mw = readFileSync(join(process.cwd(), 'middleware.ts'), 'utf8');
+    expect(mw).toContain('signInUrl(false)');
+    expect(mw).toContain('signInUrl(Boolean(expired))');
+    expect(mw).not.toContain("redirectTo('/p/sign-in')");
+  });
+});

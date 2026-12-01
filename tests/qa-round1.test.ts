@@ -356,3 +356,42 @@ describe('QA round 2', () => {
     expect(read('lib/actions/weekly.ts')).toContain('export async function loadWeeklyCounts');
   });
 });
+
+describe('QA round 4', () => {
+  it('model ids come from the environment when set, otherwise the current defaults', async () => {
+    const { modelsFor } = await import('@/lib/pilot/llm');
+    delete process.env.GROQ_MODEL;
+    delete process.env.GEMINI_MODEL;
+    expect(modelsFor('groq').length).toBeGreaterThan(0);
+    expect(modelsFor('gemini')[0]).not.toBe('gemini-2.0-flash');
+    process.env.GROQ_MODEL = 'my-model';
+    expect(modelsFor('groq')).toEqual(['my-model']);
+    delete process.env.GROQ_MODEL;
+  });
+
+  it('"not configured" only when no key resolves; a failing provider says could not reach', async () => {
+    const { LlmUnavailableError } = await import('@/lib/pilot/llm');
+    expect(new LlmUnavailableError('x', false).configured).toBe(false);
+    expect(new LlmUnavailableError('x', true).configured).toBe(true);
+    const route = readFileSync(join(process.cwd(), 'app/api/pilot/route.ts'), 'utf8');
+    expect(route).toContain('!err.configured');
+    expect(route).toContain('PILOT_COULD_NOT_REACH');
+  });
+
+  it('the Test button shows its result beside the key', () => {
+    const src = readFileSync(join(process.cwd(), 'components/manage/IntegrationCards.tsx'), 'utf8');
+    expect(src).toContain('test-result-');
+  });
+
+  it('dialog titles and toasts wrap long unbroken text and Undo never shrinks away', () => {
+    const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
+    expect(css).toMatch(/\.modal-t\s*{[^}]*overflow-wrap:\s*anywhere/);
+    expect(css).toMatch(/\.toast > span\s*{[^}]*overflow-wrap:\s*anywhere/);
+    expect(css).toMatch(/\.toast > button\s*{[^}]*flex:\s*none/);
+  });
+
+  it('a click on the scrim keeps focus on the trigger', () => {
+    const src = readFileSync(join(process.cwd(), 'components/ui/Modal.tsx'), 'utf8');
+    expect(src).toContain('e.preventDefault()');
+  });
+});

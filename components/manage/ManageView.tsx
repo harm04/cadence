@@ -64,6 +64,7 @@ type Confirm =
   | { kind: 'task'; row: ManageTask }
   | { kind: 'member'; row: ManageMember };
 
+const ZW = '\u200b';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -174,7 +175,8 @@ export function ManageView(props: ManageViewProps) {
     setCellErrors((all) => {
       if (!msg && !(key in all)) return all;
       const next = { ...all };
-      if (msg) next[key] = msg;
+      // The same message again must open the popover again: alternate a trailing zero-width mark so the value changes (CellError strips it).
+      if (msg) next[key] = all[key] === msg ? `${msg}${ZW}` : all[key] === `${msg}${ZW}` ? msg : msg;
       else delete next[key];
       return next;
     });
@@ -1088,6 +1090,11 @@ function CellError({ msg }: { msg?: string }) {
   const [gone, setGone] = useState(false);
 
   useEffect(() => setGone(false), [msg]);
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, [msg]);
+  const text = msg?.replace(/\u200b/g, '');
 
   useLayoutEffect(() => {
     if (!msg || gone) return setPos(null);
@@ -1106,6 +1113,8 @@ function CellError({ msg }: { msg?: string }) {
     const hide = () => setGone(true);
     const onFocus = (e: FocusEvent) => {
       const cell = anchor.current?.closest('td');
+      // The blur that raised the error also moves focus on; give the popover a moment before focus changes can hide it.
+      if (Date.now() - shownAt.current < 400) return;
       if (cell && e.target instanceof Node && !cell.contains(e.target)) hide();
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && hide();
@@ -1132,7 +1141,7 @@ function CellError({ msg }: { msg?: string }) {
               role="alert"
               style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
             >
-              {msg}
+              {text}
             </span>,
             document.body,
           )
@@ -1367,9 +1376,11 @@ function ClientModal({
   const [onboarding, setOnboarding] = useState('');
   const [type, setType] = useState<(typeof CLIENT_TYPES)[number]>(CLIENT_TYPES[0]);
   const [busy, setBusy] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const { errors, setErrors, field } = useFormErrors();
   useEffect(() => {
     if (!open) return;
+    setAttempted(false);
     setName('');
     setOnboarding(todayIst());
     setType(CLIENT_TYPES[0]);
@@ -1377,8 +1388,12 @@ function ClientModal({
   }, [open, setErrors]);
   const twin = name.trim() ? clients.find((c) => sameName(c.name, name)) : undefined;
   const ready = name.trim().length > 0 && !twin && /^\d{4}-\d{2}-\d{2}$/.test(onboarding);
+  const nameCapped = name.length >= LIMITS.clientName;
+  const nameMsg = attempted && !name.trim() ? 'Name the client.' : nameCapped ? `Max ${LIMITS.clientName} characters` : null;
   async function submit() {
-    if (!ready || busy) return;
+    if (busy) return;
+    setAttempted(true);
+    if (!ready) return;
     setBusy(true);
     const res = await onSave({ name: name.trim(), onboarding, type });
     setBusy(false);
@@ -1394,7 +1409,7 @@ function ClientModal({
           <Button variant="quiet" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()} aria-busy={busy || undefined}>
+          <Button variant="primary" disabled={busy} onClick={() => void submit()} aria-busy={busy || undefined}>
             {busy ? 'Adding' : 'Add client'}
           </Button>
         </>
@@ -1414,7 +1429,7 @@ function ClientModal({
             className="inp"
             value={name}
             maxLength={LIMITS.clientName}
-            aria-invalid={twin ? true : undefined}
+            aria-invalid={twin || nameMsg ? true : undefined}
             onChange={(e) => {
               setName(e.target.value);
               setErrors({});
@@ -1423,6 +1438,10 @@ function ClientModal({
           {twin ? (
             <span className="err" role="alert">
               {twin.code} is already called {twin.name}. Use a different name.
+            </span>
+          ) : nameMsg ? (
+            <span className="err" role="alert">
+              {nameMsg}
             </span>
           ) : (
             field('name')
@@ -1592,8 +1611,10 @@ function NewMemberModal({
   }, [open, setErrors]);
   const emailOk = EMAIL_RE.test(email.trim());
   const emailTaken = emailOk && team.some((m) => m.email.toLowerCase() === email.trim().toLowerCase());
-  const emailError = !email.trim() ? null : !emailOk ? 'Enter a valid email address, like name@company.com.' : emailTaken ? 'That email already has an account.' : null;
+  const emailError = !email.trim() ? (touched ? 'Enter a valid email' : null) : !emailOk ? 'Enter a valid email' : emailTaken ? 'That email already has an account.' : null;
   const ready = name.trim().length > 0 && emailOk && !emailTaken;
+  const nameMsg = touched && !name.trim() ? 'Enter a name.' : name.length >= LIMITS.memberName ? `Max ${LIMITS.memberName} characters` : null;
+  const emailMsg = emailError ?? (email.length >= LIMITS.email ? `Max ${LIMITS.email} characters` : null);
   async function submit() {
     setTouched(true);
     if (!ready || busy) return;
@@ -1612,7 +1633,7 @@ function NewMemberModal({
           <Button variant="quiet" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()} aria-busy={busy || undefined}>
+          <Button variant="primary" disabled={busy} onClick={() => void submit()} aria-busy={busy || undefined}>
             {busy ? 'Adding' : 'Add member'}
           </Button>
         </>
@@ -1628,9 +1649,15 @@ function NewMemberModal({
       >
         <label className="fl">
           Full name
-          <input className="inp" value={name} maxLength={LIMITS.memberName} onChange={(e) => setName(e.target.value)} />
+          <input className="inp" value={name} maxLength={LIMITS.memberName} aria-invalid={nameMsg ? true : undefined} onChange={(e) => setName(e.target.value)} />
           <span className="text-[11px] font-normal text-muted">The first word becomes the short name.</span>
-          {field('name')}
+          {nameMsg ? (
+            <span className="err" role="alert">
+              {nameMsg}
+            </span>
+          ) : (
+            field('name')
+          )}
         </label>
         <label className="fl">
           Function
@@ -1643,16 +1670,16 @@ function NewMemberModal({
             type="email"
             value={email}
             maxLength={LIMITS.email}
-            aria-invalid={(touched || emailTaken) && emailError ? true : undefined}
+            aria-invalid={(touched || emailTaken) && emailMsg ? true : undefined}
             onBlur={() => setTouched(true)}
             onChange={(e) => {
               setEmail(e.target.value);
               setErrors({});
             }}
           />
-          {(touched || emailTaken) && emailError ? (
+          {(touched || emailTaken || email.length >= LIMITS.email) && emailMsg ? (
             <span className="err" role="alert">
-              {emailError}
+              {emailMsg}
             </span>
           ) : (
             field('email')

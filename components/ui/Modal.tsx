@@ -30,7 +30,12 @@ export function Modal({ open, onClose, title, titleAside, children, footer, widt
   // Portaled to <body> so no card, transform or overflow on an ancestor can clip it or
   // shrink the overlay: the scrim always covers the whole window.
   return createPortal(
-    <div className="scrim" data-state={presence.state} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim" data-state={presence.state} onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        // Keep the browser from moving focus to <body> after we hand it back to the trigger.
+        e.preventDefault();
+        onClose();
+      }}>
       <div
         ref={ref}
         role="dialog"
@@ -43,7 +48,7 @@ export function Modal({ open, onClose, title, titleAside, children, footer, widt
         style={{ width }}
       >
         <div className="modal-h">
-          <span id={titleId}>{title}</span>
+          <span id={titleId} className="modal-t">{title}</span>
           {titleAside ? <span className="text-[12px] font-medium text-muted font-body">{titleAside}</span> : null}
           <button type="button" className="xbtn" aria-label="Close" onClick={onClose}>
             <X size={14} strokeWidth={2.4} aria-hidden="true" />

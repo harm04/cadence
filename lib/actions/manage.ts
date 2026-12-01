@@ -21,6 +21,7 @@ import {
 } from '@/lib/manage/types';
 import { defaultWhen, parseWhen, whenMatches } from '@/lib/manage/when';
 import { getSecret, maskSecret, saveSecret, type SecretKey } from '@/lib/settings';
+import { callProvider, modelsFor } from '@/lib/pilot/llm';
 import { todayIst } from '@/lib/domain/dates';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
 import type { TaskMasterRow } from '@/lib/supabase/types';
@@ -750,7 +751,10 @@ export async function saveIntegrationKey(input: z.input<typeof keyInput>): Promi
 
 const testInput = z.object({ key: z.enum(['groq', 'gemini']) });
 
-/** "Test" button: one cheap authenticated call to the provider. Returns a plain result, never the key. */
+/**
+ * "Test" button: one tiny chat call with the model Pilot would use, so a retired
+ * model or a rejected key shows here and not only in Pilot. Returns OK or the HTTP status, never the key.
+ */
 export async function testIntegrationKey(input: z.input<typeof testInput>): Promise<ActionResult<{ message: string }>> {
   try {
     const parsed = testInput.safeParse(input);
@@ -759,20 +763,22 @@ export async function testIntegrationKey(input: z.input<typeof testInput>): Prom
     assertCan(user, 'settings.manageKeys');
     const { value } = await getSecret(parsed.data.key);
     if (!value) return fail('No key saved yet.');
-    const req =
-      parsed.data.key === 'groq'
-        ? fetch('https://api.groq.com/openai/v1/models', {
-            headers: { Authorization: `Bearer ${value}` },
-            signal: AbortSignal.timeout(8000),
-          })
-        : fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
-            headers: { 'x-goog-api-key': value },
-            signal: AbortSignal.timeout(8000),
-          });
-    const res = await req.catch(() => null);
-    if (!res) return fail('No reply from the provider. Check the server has internet access.');
-    if (res.ok) return ok({ message: 'Key works' });
-    return fail(res.status === 401 || res.status === 403 ? 'The provider rejected this key.' : `The provider answered ${res.status}.`);
+    let last = 0;
+    let lastDetail = '';
+    for (const model of modelsFor(parsed.data.key)) {
+      const r = await callProvider(parsed.data.key, value, model, {
+        messages: [{ role: 'user', content: 'Reply with the word ok.' }],
+        max_tokens: 5,
+        temperature: 0,
+      }).catch(() => null);
+      if (!r) return fail('No reply from the provider. Check the server has internet access.');
+      if (r.message) return ok({ message: `OK (HTTP ${r.status}, model ${model})` });
+      last = r.status;
+      lastDetail = r.detail;
+      if (![400, 404, 410].includes(r.status)) break;
+    }
+    const why = last === 401 || last === 403 ? 'the key was rejected' : last === 404 || last === 400 ? 'the model id was not accepted (set GROQ_MODEL or GEMINI_MODEL)' : last === 429 ? 'rate limited' : 'the provider failed';
+    return fail(`HTTP ${last}: ${why}.${lastDetail ? ` ${lastDetail}` : ''}`);
   } catch (err) {
     if (err instanceof AuthorityError) return fail(err.message);
     return fromUnknownError(err);

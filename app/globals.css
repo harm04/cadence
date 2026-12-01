@@ -1106,6 +1106,13 @@
   .modal[data-state='closed'] {
     animation: cad-modal-out 140ms var(--ease-out) both;
   }
+  .modal-t {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .modal-b {
+    overflow-wrap: anywhere;
+  }
   .modal-h {
     display: flex;
     align-items: center;
@@ -1203,6 +1210,7 @@
   }
   .xbtn {
     margin-left: auto;
+    flex: none;
     width: 28px;
     height: 28px;
     border-radius: 6px;
@@ -1232,6 +1240,19 @@
     flex-direction: column;
     gap: 8px;
     align-items: flex-end;
+  }
+  .toast > span {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
+  .toast > button {
+    flex: none;
+    white-space: nowrap;
   }
   .toast {
     background: var(--ink);
@@ -2883,17 +2904,31 @@ textarea.msgbox {
 }
 .chead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
 }
 .chead > div:first-child {
+  min-width: 0;
+  flex: 1 1 160px;
   display: flex;
   align-items: baseline;
   gap: 10px;
 }
+.chead-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.chead-act .btn {
+  white-space: nowrap;
+}
 .chead b {
+  overflow-wrap: anywhere;
   font-family: var(--head-font);
   font-size: 14px;
 }

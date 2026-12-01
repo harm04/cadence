@@ -1,3 +1,4 @@
+import { normalizeServices } from '@/lib/clients/services';
 /** Rows of the Manage tables, as the page loads them and the actions return them. */
 export interface ManageClient {
   id: string;
@@ -7,6 +8,7 @@ export interface ManageClient {
   newOld: 'New' | 'Old';
   onboarding: string;
   portalEmail: string;
+  services: string[];
 }
 export interface ManageTask {
   id: string;
@@ -35,7 +37,7 @@ export interface ManageMember {
   color: string | null;
 }
 
-export const CLIENT_COLUMNS = 'id, client_code, name, client_type, status_new_old, onboarding_date, portal_email';
+export const CLIENT_COLUMNS = 'id, client_code, name, client_type, status_new_old, onboarding_date, portal_email, services';
 export const TASK_COLUMNS = 'id, task_code, phase_seq, title, owner_label, when_rule, offset_days, offset_end_days, client_visible';
 export const MEMBER_COLUMNS = 'id, name, short_name, function, work_email, role, is_lead, avatar_color';
 
@@ -47,6 +49,7 @@ export function toManageClient(c: {
   status_new_old: 'New' | 'Old';
   onboarding_date: string;
   portal_email: string | null;
+  services: string[] | null;
 }): ManageClient {
   return {
     id: c.id,
@@ -56,6 +59,7 @@ export function toManageClient(c: {
     newOld: c.status_new_old,
     onboarding: c.onboarding_date,
     portalEmail: c.portal_email ?? '',
+    services: normalizeServices(c.services),
   };
 }
 

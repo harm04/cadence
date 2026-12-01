@@ -4,6 +4,7 @@ import { requireCan } from '@/lib/auth/session';
 import { clientMonth, formatDay } from '@/lib/domain/dates';
 import { maskEmail, maskUrl } from '@/lib/domain/mask';
 import { client360Schema } from '@/lib/reports/schema';
+import { normalizeServices } from '@/lib/clients/services';
 import { createClient } from '@/lib/supabase/server';
 import { PageHeader } from '@/components/shell/ShellContext';
 import { Client360View } from '@/components/clients/Client360View';
@@ -26,6 +27,8 @@ export default async function ClientPage({ params }: { params: Promise<{ code: s
   if (error) throw new Error(`Could not load Client 360: ${error.message}`);
   const c360 = client360Schema.parse(data);
   const editor = can(user, 'clients.edit');
+  const { data: svc } = await supabase.from('clients').select('services').eq('id', client.id).maybeSingle();
+  const services = normalizeServices(svc?.services);
   // Members see the portal email and links masked (spec 3.6). The full values never reach their browser.
   if (!editor) {
     c360.client.portalEmail = maskEmail(c360.client.portalEmail);
@@ -41,6 +44,7 @@ export default async function ClientPage({ params }: { params: Promise<{ code: s
       <Client360View
         data={c360}
         editor={editor}
+        services={services}
         clients={(all ?? []).map((x) => ({ code: x.client_code, name: x.name }))}
         members={(team ?? []).filter((m) => m.role !== 'admin').map((m) => ({ id: m.id, short: m.short_name }))}
       />

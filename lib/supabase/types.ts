@@ -49,6 +49,7 @@ export type ClientRow = {
   portal_email: string | null;
   sheet_url: string | null;
   drive_url: string | null;
+  services: string[];
   sort_order: number;
   archived_at: string | null;
   created_at: string;
@@ -315,7 +316,7 @@ export type Database = {
         ClientRow,
         Ins<
           ClientRow,
-          'id' | 'client_type' | 'status_new_old' | 'portal_email' | 'sheet_url' | 'drive_url' | 'archived_at' | 'created_at' | 'updated_at'
+          'id' | 'client_type' | 'status_new_old' | 'portal_email' | 'sheet_url' | 'drive_url' | 'services' | 'archived_at' | 'created_at' | 'updated_at'
         >
       >;
       client_portal_users: Tbl<ClientPortalUserRow, Ins<ClientPortalUserRow, 'id' | 'auth_user_id'>>;

@@ -1,3 +1,4 @@
+import { CLIENT_SERVICES, findService } from '@/lib/clients/services';
 import 'server-only';
 import { can, pilotDenial } from '@/lib/auth/permissions';
 import type { StaffUser } from '@/lib/auth/session';
@@ -183,6 +184,19 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       };
     }
 
+    case 'list_clients_by_service': {
+      const svc = findService(a.service ?? '');
+      if (!svc) return { ok: false, changed: false, text: `Services are: ${CLIENT_SERVICES.join(', ')}. Which one?` };
+      const { data } = await sb.from('clients').select('client_code, name, services').is('archived_at', null).contains('services', [svc]).order('sort_order');
+      const rows = data ?? [];
+      return {
+        ok: true,
+        changed: false,
+        text: rows.length ? `${rows.length} ${rows.length === 1 ? 'client has' : 'clients have'} ${svc}: ${rows.map((r) => `${r.name} (${r.client_code})`).join(', ')}.` : `No active client has ${svc} yet.`,
+        links: [{ label: 'Open Manage', href: '/manage' }],
+      };
+    }
+
     case 'get_client_summary': {
       const name = (a.client ?? '').trim();
       if (!name) return { ok: false, changed: false, text: 'Which client? Give a name or a code such as PXL-001.' };
@@ -190,9 +204,10 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       if (c.kind === 'none') return { ok: false, changed: false, text: `I could not find a client called "${name}".` };
       if (c.kind === 'many') return { ok: false, changed: false, text: `More than one client matches: ${c.options.map((x) => `${x.name} (${x.code})`).join(', ')}. Say which one.` };
       const cutoff = addBusinessDays(today, -7);
-      const [{ data: cells, error }, { data: assigned }] = await Promise.all([
+      const [{ data: cells, error }, { data: assigned }, { data: svcRow }] = await Promise.all([
         sb.from('tracker_entries').select('status, due_date, tasks_master!inner(archived_at)').eq('client_id', c.item.id).is('tasks_master.archived_at', null),
         sb.from('client_assignments').select('team_public!inner(name, role, is_active)').eq('client_id', c.item.id),
+        sb.from('clients').select('services').eq('id', c.item.id).maybeSingle(),
       ]);
       if (error) return { ok: false, changed: false, text: 'I could not read the Tracker just now. Try again.' };
       const rows = (cells ?? []) as unknown as { status: 'Done' | 'Due' | 'NA' | null; due_date: string }[];
@@ -212,7 +227,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       return {
         ok: true,
         changed: false,
-        text: `${c.item.archived ? `${c.item.name} is archived. Its data as it stood: ` : ''}${c.item.code} ${c.item.name}: ${n.Done} Done, ${n.Due} Due (${n.overdue} overdue), ${n.NA} NA, ${n.empty} not marked, out of ${rows.length} Tracker cells. Assigned team: ${team.length ? team.join(', ') : 'nobody yet'}.`,
+        text: `${c.item.archived ? `${c.item.name} is archived. Its data as it stood: ` : ''}${c.item.code} ${c.item.name}: ${n.Done} Done, ${n.Due} Due (${n.overdue} overdue), ${n.NA} NA, ${n.empty} not marked, out of ${rows.length} Tracker cells. Assigned team: ${team.length ? team.join(', ') : 'nobody yet'}. Services: ${svcRow?.services?.length ? svcRow.services.join(', ') : 'none set'}.`,
         links: [{ label: `Client 360 · ${c.item.name}`, href: `/clients/${c.item.code}` }],
       };
     }

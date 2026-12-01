@@ -434,3 +434,27 @@ test('r8-2: a member with only a direct message lands in it and can reply', asyn
     }
   }
 });
+
+test('r8b: add and remove a service in Manage, see it in Client 360', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const row = page.locator('#mClients tbody tr').first();
+  const code = (await row.locator('td').first().innerText()).trim();
+  const id = one(`select id from clients where client_code = ${q(code)}`);
+  const before = one(`select services::text from clients where id = '${id}'`);
+  try {
+    sql(`update clients set services = '{}' where id = '${id}'`);
+    await page.reload();
+    const r = page.locator('#mClients tbody tr').first();
+    await r.getByLabel(/^Add a service to/).selectOption('Meta Ads');
+    await expect(r.locator('.achip', { hasText: 'Meta Ads' })).toBeVisible();
+    await expect.poll(() => one(`select services::text from clients where id = '${id}'`)).toBe('{"Meta Ads"}');
+    await page.goto(`/clients/${code}`);
+    await expect(page.locator('.achip', { hasText: 'Meta Ads' })).toBeVisible();
+    await page.goto('/manage?tab=clients');
+    await page.locator('#mClients tbody tr').first().getByRole('button', { name: /^Remove Meta Ads from/ }).click();
+    await expect.poll(() => one(`select services::text from clients where id = '${id}'`)).toBe('{}');
+  } finally {
+    sql(`update clients set services = '${before}' where id = '${id}'`);
+  }
+});

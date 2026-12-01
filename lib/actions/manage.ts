@@ -24,6 +24,7 @@ import { getSecret, maskSecret, saveSecret, type SecretKey } from '@/lib/setting
 import { STAFF_PORTAL_EMAIL_ERROR } from '@/lib/portal/staffEmail';
 import { runProvider, TEST_BUDGET_MS } from '@/lib/pilot/llm';
 import { todayIst } from '@/lib/domain/dates';
+import { CLIENT_SERVICES, normalizeServices } from '@/lib/clients/services';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
 import type { TaskMasterRow } from '@/lib/supabase/types';
 import { dbError, requireStaffAction, type Supabase } from './shared';
@@ -72,6 +73,7 @@ const clientField = z.discriminatedUnion('field', [
   z.object({ id: uuid, field: z.literal('onboarding_date'), value: isoDate }),
   z.object({ id: uuid, field: z.literal('portal_email'), value: z.union([z.literal(''), email]) }),
   z.object({ id: uuid, field: z.enum(['sheet_url', 'drive_url']), value: optionalUrl }),
+  z.object({ id: uuid, field: z.literal('services'), value: z.array(z.enum(CLIENT_SERVICES)).max(CLIENT_SERVICES.length) }),
 ]);
 
 export async function updateClientField(input: z.input<typeof clientField>): Promise<ActionResult<ManageClient>> {
@@ -92,7 +94,9 @@ export async function updateClientField(input: z.input<typeof clientField>): Pro
       if (staff?.length) return fail(STAFF_PORTAL_EMAIL_ERROR, { value: STAFF_PORTAL_EMAIL_ERROR });
     }
     const patch =
-      field === 'client_type'
+      field === 'services'
+        ? { services: normalizeServices(value as string[]) }
+        : field === 'client_type'
         ? { client_type: value as (typeof CLIENT_TYPES)[number] }
         : field === 'status_new_old'
           ? { status_new_old: value as 'New' | 'Old' }
@@ -132,6 +136,7 @@ const clientInsertInput = z.object({
   name: clientName,
   onboarding: isoDate.optional(),
   type: z.enum(CLIENT_TYPES).optional(),
+  services: z.array(z.enum(CLIENT_SERVICES)).max(CLIENT_SERVICES.length).optional(),
 });
 
 /**
@@ -163,6 +168,7 @@ export async function insertClient(input: z.input<typeof clientInsertInput>): Pr
         name,
         onboarding_date: parsed.data.onboarding ?? todayIst(),
         ...(parsed.data.type ? { client_type: parsed.data.type } : {}),
+        ...(parsed.data.services?.length ? { services: normalizeServices(parsed.data.services) } : {}),
         sort_order: sort,
       })
       .select(CLIENT_COLUMNS)

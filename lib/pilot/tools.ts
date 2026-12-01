@@ -5,7 +5,7 @@ import { addBusinessDays, formatDay, todayIst } from '@/lib/domain/dates';
 import { createClient, type ServerSupabase } from '@/lib/supabase/server';
 import { setTrackerStatus } from '@/lib/actions/tracker';
 import { addMemberTask, addWeeklyLink, setAssignment } from '@/lib/actions/weekly';
-import { resolveName, similarity, splitClientTask, type Resolution } from './fuzzy';
+import { resolveClient, resolveName, similarity, splitClientTask, type Resolution } from './fuzzy';
 import type { ToolCall } from './intent';
 
 /**
@@ -25,6 +25,7 @@ interface Client {
   id: string;
   code: string;
   name: string;
+  archived: boolean;
 }
 interface Person {
   id: string;
@@ -40,9 +41,12 @@ interface Task {
 
 const LIST = 8;
 
-async function clients(sb: ServerSupabase): Promise<Client[]> {
-  const { data } = await sb.from('clients').select('id, client_code, name').is('archived_at', null).order('sort_order');
-  return (data ?? []).map((c) => ({ id: c.id, code: c.client_code, name: c.name }));
+/** Active clients, plus archived ones when asked, so an exact archived name can be recognised. */
+async function clients(sb: ServerSupabase, withArchived = false): Promise<Client[]> {
+  let q = sb.from('clients').select('id, client_code, name, archived_at').order('sort_order');
+  if (!withArchived) q = q.is('archived_at', null);
+  const { data } = await q;
+  return (data ?? []).map((c) => ({ id: c.id, code: c.client_code, name: c.name, archived: c.archived_at != null }));
 }
 async function people(sb: ServerSupabase): Promise<Person[]> {
   const { data } = await sb.from('team_public').select('id, name, short_name, is_active').eq('is_active', true).order('sort_order');
@@ -70,8 +74,9 @@ function none(what: string, name: string): ToolOutcome {
 }
 
 function pickClient(list: Client[], name: string): Resolution<Client> {
-  return resolveName(name, list, (c) => [c.name, c.code]);
+  return resolveClient(name, list);
 }
+const REFUSE_ARCHIVED = (c: Client) => `${c.name} is archived, so I did not change anything. Restore it in Manage first.`;
 function pickPerson(list: Person[], name: string, me: StaffUser): Resolution<Person> {
   if (/^(me|my|myself|i)$/i.test(name.trim())) {
     const self = list.find((p) => p.id === me.id);
@@ -107,7 +112,7 @@ async function pickEntry(sb: ServerSupabase, client: Client, candidates: Task[])
 }
 
 async function resolveCell(sb: ServerSupabase, args: Record<string, string | undefined>) {
-  const [cl, tk] = await Promise.all([clients(sb), tasks(sb)]);
+  const [cl, tk] = await Promise.all([clients(sb, true), tasks(sb)]);
   let clientName = args.client?.trim();
   let taskName = args.task?.trim();
   if ((!clientName || !taskName) && args.target) {
@@ -125,6 +130,7 @@ async function resolveCell(sb: ServerSupabase, args: Record<string, string | und
   const c = pickClient(cl, clientName);
   if (c.kind === 'none') return { error: none('client', clientName) };
   if (c.kind === 'many') return { error: many('client', c.options, (x) => `${x.name} (${x.code})`) };
+  if (c.item.archived) return { error: { ok: false, changed: false, text: REFUSE_ARCHIVED(c.item) } };
   if (!taskName) return { error: none('task', args.target ?? '') };
   const scored = tk.map((t) => ({ t, s: Math.max(similarity(taskName as string, t.title), similarity(taskName as string, t.code)) }));
   const top = Math.max(0, ...scored.map((x) => x.s));
@@ -180,7 +186,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
     case 'get_client_summary': {
       const name = (a.client ?? '').trim();
       if (!name) return { ok: false, changed: false, text: 'Which client? Give a name or a code such as PXL-001.' };
-      const c = pickClient(await clients(sb), name);
+      const c = pickClient(await clients(sb, true), name);
       if (c.kind === 'none') return { ok: false, changed: false, text: `I could not find a client called "${name}".` };
       if (c.kind === 'many') return { ok: false, changed: false, text: `More than one client matches: ${c.options.map((x) => `${x.name} (${x.code})`).join(', ')}. Say which one.` };
       const cutoff = addBusinessDays(today, -7);
@@ -206,7 +212,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       return {
         ok: true,
         changed: false,
-        text: `${c.item.code} ${c.item.name}: ${n.Done} Done, ${n.Due} Due (${n.overdue} overdue), ${n.NA} NA, ${n.empty} not marked, out of ${rows.length} Tracker cells. Assigned team: ${team.length ? team.join(', ') : 'nobody yet'}.`,
+        text: `${c.item.archived ? `${c.item.name} is archived. Its data as it stood: ` : ''}${c.item.code} ${c.item.name}: ${n.Done} Done, ${n.Due} Due (${n.overdue} overdue), ${n.NA} NA, ${n.empty} not marked, out of ${rows.length} Tracker cells. Assigned team: ${team.length ? team.join(', ') : 'nobody yet'}.`,
         links: [{ label: `Client 360 · ${c.item.name}`, href: `/clients/${c.item.code}` }],
       };
     }
@@ -220,16 +226,17 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
         })
         .eq('status', 'Due')
         .lt('due_date', cutoff)
-        .is('clients.archived_at', null)
         .is('tasks_master.archived_at', null)
         .order('due_date')
         .limit(LIST);
       let scope = '';
       if (a.client) {
-        const c = pickClient(await clients(sb), a.client);
+        const c = pickClient(await clients(sb, true), a.client);
         if (c.kind !== 'one') return c.kind === 'many' ? many('client', c.options, (x) => x.name) : none('client', a.client);
         q = q.eq('client_id', c.item.id);
-        scope = ` for ${c.item.name}`;
+        scope = c.item.archived ? ` for ${c.item.name} (archived)` : ` for ${c.item.name}`;
+      } else {
+        q = q.is('clients.archived_at', null);
       }
       const { data, count, error } = await q;
       if (error) return { ok: false, changed: false, text: 'I could not read the Tracker just now. Try again.' };
@@ -373,10 +380,11 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
     case 'assign_client':
     case 'unassign_client': {
       if (!can(user, 'clients.assign')) return { ok: false, changed: false, text: pilotDenial(request) };
-      const [cl, pp] = await Promise.all([clients(sb), people(sb)]);
+      const [cl, pp] = await Promise.all([clients(sb, true), people(sb)]);
       const c = pickClient(cl, a.client ?? '');
       if (c.kind === 'none') return none('client', a.client ?? '');
       if (c.kind === 'many') return many('client', c.options, (x) => `${x.name} (${x.code})`);
+      if (c.item.archived) return { ok: false, changed: false, text: REFUSE_ARCHIVED(c.item) };
       const p = pickPerson(pp, a.member ?? '', user);
       if (p.kind === 'none') return none('team member', a.member ?? '');
       if (p.kind === 'many') return many('team member', p.options, (x) => x.name);
@@ -445,7 +453,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
     case 'add_member_task': {
       const title = (a.title ?? '').trim();
       if (!title) return { ok: false, changed: false, text: 'Say the task name. Nothing was changed.' };
-      const [pp, cl] = await Promise.all([people(sb), clients(sb)]);
+      const [pp, cl] = await Promise.all([people(sb), clients(sb, true)]);
       const p = pickPerson(pp, a.member ?? 'me', user);
       if (p.kind === 'none') return none('team member', a.member ?? '');
       if (p.kind === 'many') return many('team member', p.options, (x) => x.name);
@@ -456,6 +464,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
         const c = pickClient(cl, a.client);
         if (c.kind === 'none') return none('client', a.client);
         if (c.kind === 'many') return many('client', c.options, (x) => x.name);
+        if (c.item.archived) return { ok: false, changed: false, text: REFUSE_ARCHIVED(c.item) };
         clientId = c.item.id;
         clientName = c.item.name;
       }

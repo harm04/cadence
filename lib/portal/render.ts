@@ -267,6 +267,8 @@ export interface GateOptions {
   /** Header name: the client's name in a preview, otherwise the portal's. */
   name?: string;
   error?: string | null;
+  /** Fills the email box (from the shared portal link). */
+  email?: string;
 }
 
 const GATE_SCRIPT = `(function(){
@@ -287,7 +289,7 @@ $('btnOther').onclick=function(){step(false)};$('btnResend').onclick=function(){
 
 export function renderGate(o: GateOptions): string {
   const preview = o.preview;
-  const emailStep = `<div id="gateEmail"${preview ? ' hidden' : ''}><h2>Sign in to your work tracker</h2><p>Enter the email your Pixelizt contact set up for you. We will send you a 6-digit code.</p><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="msgEmail"><p class="msg${
+  const emailStep = `<div id="gateEmail"${preview ? ' hidden' : ''}><h2>Sign in to your work tracker</h2><p>Enter the email your Pixelizt contact set up for you. We will send you a 6-digit code.</p><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="msgEmail"${o.email ? ` value="${esc(o.email)}"` : ''}><p class="msg${
     o.error ? ' err' : ''
   }" id="msgEmail" role="status">${esc(o.error ?? '')}</p><button type="button" class="btn btn-primary" id="btnEmail">Send code</button></div>`;
   const codeStep = `<div id="gateCode"${preview ? '' : ' hidden'}><h2>Check your email</h2><p id="codeHint">${

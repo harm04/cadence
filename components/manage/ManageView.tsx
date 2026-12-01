@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
-import { Archive, UserX, X } from 'lucide-react';
+import { Archive, Link2, UserX, X } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -30,7 +30,9 @@ import {
   type IntegrationSummary,
 } from '@/lib/actions/manage';
 import { setAssignment } from '@/lib/actions/weekly';
+import { copyText } from '@/lib/clipboard';
 import { todayIst } from '@/lib/domain/dates';
+import { portalLink } from '@/lib/portal/link';
 import { plural } from '@/lib/format';
 import { useSerialMutations } from '@/lib/hooks/useSerialMutations';
 import { LIMITS, sameName, splitOwners, type ManageClient, type ManageMember, type ManagePhase, type ManageTask } from '@/lib/manage/types';
@@ -617,16 +619,35 @@ export function ManageView(props: ManageViewProps) {
                           />
                         </td>
                         <td>
-                          <TextCell
-                            value={c.portalEmail}
-                            rev={revOf(c.id)}
-                            type="email"
-                            label={`Portal email of ${c.name}`}
-                            placeholder="owner@client.com"
-                            maxLength={LIMITS.email}
-                            error={errOf('client', c.id, 'portalEmail')}
-                            onSave={(v) => editClient(c, 'portalEmail', v)}
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <div className="min-w-0 flex-1">
+                              <TextCell
+                                value={c.portalEmail}
+                                rev={revOf(c.id)}
+                                type="email"
+                                label={`Portal email of ${c.name}`}
+                                placeholder="owner@client.com"
+                                maxLength={LIMITS.email}
+                                error={errOf('client', c.id, 'portalEmail')}
+                                onSave={(v) => editClient(c, 'portalEmail', v)}
+                              />
+                            </div>
+                            <span title={c.portalEmail ? 'Copy the client portal link' : 'Add a portal email first'} className="inline-flex">
+                              <button
+                                type="button"
+                                className="btn btn-quiet whitespace-nowrap"
+                                aria-label={`Copy portal link for ${c.name}`}
+                                disabled={!c.portalEmail}
+                                onClick={async () => {
+                                  const r = await copyText(portalLink(window.location.origin, c.portalEmail));
+                                  toast(r === 'copied' ? 'Portal link copied' : 'Could not copy. Select the link and copy it by hand.', r === 'copied' ? undefined : { tone: 'error' });
+                                }}
+                              >
+                                <Link2 size={13} aria-hidden="true" />
+                                Copy portal link
+                              </button>
+                            </span>
+                          </div>
                         </td>
                         <td>
                           <div className="achips">

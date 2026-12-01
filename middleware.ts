@@ -1,3 +1,4 @@
+import { prefillEmail } from '@/lib/portal/link';
 import { NextResponse, type NextRequest } from 'next/server';
 import { updateSession, withSessionCookies } from '@/lib/supabase/middleware';
 import { isAdminOnlyPath } from '@/lib/nav';
@@ -46,7 +47,14 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isPortalPath(pathname)) {
-    if (!user || !supabase) return redirectTo(expired ? '/p/sign-in?expired=1' : '/p/sign-in');
+    if (!user || !supabase) {
+      // /p?email= is the link admins share: keep the prefill when the visitor is sent to sign in.
+      const email = pathname === '/p' ? prefillEmail(request.nextUrl.searchParams.get('email')) : '';
+      const q = new URLSearchParams();
+      if (expired) q.set('expired', '1');
+      if (email) q.set('email', email);
+      return redirectTo(`/p/sign-in${q.size ? `?${q}` : ''}`);
+    }
     const { data: clientId } = await supabase.rpc('portal_client_id');
     if (!clientId) return redirectTo('/p/sign-in');
     // Portal sessions last 30 days on a device (spec 6), then sign in again.

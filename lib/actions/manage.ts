@@ -21,7 +21,7 @@ import {
 } from '@/lib/manage/types';
 import { defaultWhen, parseWhen, whenMatches } from '@/lib/manage/when';
 import { getSecret, maskSecret, saveSecret, type SecretKey } from '@/lib/settings';
-import { callProvider, modelsFor } from '@/lib/pilot/llm';
+import { runProvider } from '@/lib/pilot/llm';
 import { todayIst } from '@/lib/domain/dates';
 import { CLIENT_TYPES } from '@/lib/weekly/model';
 import type { TaskMasterRow } from '@/lib/supabase/types';
@@ -763,22 +763,17 @@ export async function testIntegrationKey(input: z.input<typeof testInput>): Prom
     assertCan(user, 'settings.manageKeys');
     const { value } = await getSecret(parsed.data.key);
     if (!value) return fail('No key saved yet.');
-    let last = 0;
-    let lastDetail = '';
-    for (const model of modelsFor(parsed.data.key)) {
-      const r = await callProvider(parsed.data.key, value, model, {
-        messages: [{ role: 'user', content: 'Reply with the word ok.' }],
-        max_tokens: 5,
-        temperature: 0,
-      }).catch(() => null);
-      if (!r) return fail('No reply from the provider. Check the server has internet access.');
-      if (r.message) return ok({ message: `OK (HTTP ${r.status}, model ${model})` });
-      last = r.status;
-      lastDetail = r.detail;
-      if (![400, 404, 410].includes(r.status)) break;
-    }
+    const r = await runProvider(parsed.data.key, value, {
+      messages: [{ role: 'user', content: 'Reply with the word ok.' }],
+      max_tokens: 5,
+      temperature: 0,
+    }).catch(() => null);
+    if (!r) return fail('No reply from the provider. Check the server has internet access.');
+    if (r.message) return ok({ message: `OK (HTTP ${r.status}, model ${r.model}${r.discovered ? ', found from the provider list' : ''})` });
+    const last = r.status;
+    const lastDetail = r.detail;
     const why = last === 401 || last === 403 ? 'the key was rejected' : last === 404 || last === 400 ? 'the model id was not accepted (set GROQ_MODEL or GEMINI_MODEL)' : last === 429 ? 'rate limited' : 'the provider failed';
-    return fail(`HTTP ${last}: ${why}.${lastDetail ? ` ${lastDetail}` : ''}`);
+    return fail(`HTTP ${last} (model ${r.model}): ${why}.${lastDetail ? ` ${lastDetail}` : ''}`);
   } catch (err) {
     if (err instanceof AuthorityError) return fail(err.message);
     return fromUnknownError(err);

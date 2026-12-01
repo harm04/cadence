@@ -140,3 +140,32 @@ test('5: the chat header wraps at a narrow width and keeps every control visible
     expect(head).toBeLessThanOrEqual(0);
   }
 });
+
+test('6: Copy portal link copies origin/p with the email, is disabled without one, and the gate prefills it', async ({ as, baseURL }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const row = page.locator('#mClients tbody tr').first();
+  const btn = row.getByRole('button', { name: /Copy portal link/ });
+  const email = await row.getByLabel(/^Portal email of/).inputValue();
+  if (!email) {
+    await expect(btn).toBeDisabled();
+    await row.getByLabel(/^Portal email of/).fill('portal-link@client.test');
+    await row.getByLabel(/^Portal email of/).press('Enter');
+    await expect(btn).toBeEnabled();
+  }
+  const used = (await row.getByLabel(/^Portal email of/).inputValue()) || 'portal-link@client.test';
+  await btn.click();
+  await expect(toast(page)).toContainText('Portal link copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toBe(`${new URL(baseURL!).origin}/p?email=${encodeURIComponent(used)}`);
+
+  // A signed-out visitor following the link lands on sign-in with the email filled in.
+  const anon = await page.context().browser()!.newContext();
+  const p2 = await anon.newPage();
+  await p2.goto(text);
+  await expect(p2.locator('#inEmail')).toHaveValue(used);
+  await anon.close();
+
+  await page.goto('/portal-preview');
+  await expect(page.getByTestId('portal-link')).toContainText('/p');
+});

@@ -7,8 +7,6 @@ export interface ManageClient {
   newOld: 'New' | 'Old';
   onboarding: string;
   portalEmail: string;
-  sheetUrl: string;
-  driveUrl: string;
 }
 export interface ManageTask {
   id: string;
@@ -37,7 +35,7 @@ export interface ManageMember {
   color: string | null;
 }
 
-export const CLIENT_COLUMNS = 'id, client_code, name, client_type, status_new_old, onboarding_date, portal_email, sheet_url, drive_url';
+export const CLIENT_COLUMNS = 'id, client_code, name, client_type, status_new_old, onboarding_date, portal_email';
 export const TASK_COLUMNS = 'id, task_code, phase_seq, title, owner_label, when_rule, offset_days, offset_end_days, client_visible';
 export const MEMBER_COLUMNS = 'id, name, short_name, function, work_email, role, is_lead, avatar_color';
 
@@ -49,8 +47,6 @@ export function toManageClient(c: {
   status_new_old: 'New' | 'Old';
   onboarding_date: string;
   portal_email: string | null;
-  sheet_url: string | null;
-  drive_url: string | null;
 }): ManageClient {
   return {
     id: c.id,
@@ -60,8 +56,6 @@ export function toManageClient(c: {
     newOld: c.status_new_old,
     onboarding: c.onboarding_date,
     portalEmail: c.portal_email ?? '',
-    sheetUrl: c.sheet_url ?? '',
-    driveUrl: c.drive_url ?? '',
   };
 }
 

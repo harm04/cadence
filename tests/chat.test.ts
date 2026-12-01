@@ -11,6 +11,7 @@ import {
   slugGroupName,
 } from '@/lib/chat/model';
 import { openChannelId } from '@/lib/chat/chime';
+import { chooseChatLanding } from '@/lib/chat/model';
 
 const ch = '11111111-1111-4111-8111-111111111111';
 
@@ -53,5 +54,27 @@ describe('team chat model', () => {
   it('knows which channel is open for the chime rule', () => {
     expect(openChannelId(`/chat/${ch}`)).toBe(ch);
     expect(openChannelId('/tracker')).toBeNull();
+  });
+});
+
+describe('chat landing choice', () => {
+  const a = { id: 'a', name: 'ops', isDm: false };
+  const gen = { id: 'g', name: 'general', isDm: false };
+  const dm = { id: 'd', name: null, isDm: true };
+  const dm2 = { id: 'd2', name: null, isDm: true };
+
+  it('opens #general first', () => {
+    expect(chooseChatLanding([a, gen, dm], { d: 3 })).toBe('g');
+  });
+  it('without #general, opens the conversation with unread messages, direct messages included', () => {
+    expect(chooseChatLanding([a, dm, dm2], { d2: 1 })).toBe('d2');
+    expect(chooseChatLanding([dm], { d: 2 })).toBe('d');
+  });
+  it('with nothing unread, opens a channel before a direct message, else the direct message', () => {
+    expect(chooseChatLanding([dm, a], {})).toBe('a');
+    expect(chooseChatLanding([dm, dm2], {})).toBe('d');
+  });
+  it('returns null only when there is no channel and no direct message', () => {
+    expect(chooseChatLanding([], {})).toBeNull();
   });
 });

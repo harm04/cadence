@@ -1728,3 +1728,17 @@ insert into public.chat_members (channel_id, user_id)
 select c.id, p.id from public.chat_channels c cross join public.users_profile p
  where c.name = 'general' and not c.is_dm and p.is_active
 on conflict do nothing;
+
+-- ---------------------------------------------------------------------
+-- Client services (QA round 8b). Also run by migrations/005.
+-- ---------------------------------------------------------------------
+
+alter table public.clients add column if not exists services text[] not null default '{}';
+
+alter table public.clients drop constraint if exists clients_services_allowed;
+alter table public.clients add constraint clients_services_allowed check (
+  services <@ array[
+    'Website', 'Website SEO', 'Google SEO', 'Meta Ads', 'Google Ads',
+    'Review Consultation', 'Walk-in consultation', 'Influencer guidance consultation'
+  ]::text[]
+);

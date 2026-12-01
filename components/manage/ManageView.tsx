@@ -1,5 +1,7 @@
 'use client';
 
+import { normalizeServices } from '@/lib/clients/services';
+import { ServicesPicker } from '@/components/clients/ServicesPicker';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
@@ -97,7 +99,7 @@ export function ManageView(props: ManageViewProps) {
   const [projectsFor, setProjectsFor] = useState<{ id: string; short: string } | null>(null);
   const [clientModal, setClientModal] = useState<{ afterId: string | null } | null>(null);
   /** What was typed, kept when an Add client is refused so nothing has to be typed again. */
-  const [clientDraft, setClientDraft] = useState<{ name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] } | null>(null);
+  const [clientDraft, setClientDraft] = useState<{ name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number]; services?: string[] } | null>(null);
   const [memberModal, setMemberModal] = useState<{ afterId: string | null } | null>(null);
   const [memberDraft, setMemberDraft] = useState<{ name: string; function: string; email: string } | null>(null);
   const [phaseModal, setPhaseModal] = useState(false);
@@ -290,6 +292,18 @@ export function ManageView(props: ManageViewProps) {
       call: () => updateClientField({ id: c.id, field: CLIENT_DB[field], value } as Parameters<typeof updateClientField>[0]),
       success: (saved) =>
         field === 'onboarding' ? `${clientLabel(saved)} saved · dates recomputed in the Tracker` : `${clientLabel(saved)} saved`,
+    });
+  }
+
+  function setServices(c: ManageClient, next: string[]) {
+    void mutateRow({
+      kind: 'client',
+      row: c,
+      field: 'services',
+      patch: { services: next },
+      setRows: setClients,
+      call: () => updateClientField({ id: c.id, field: 'services', value: next } as Parameters<typeof updateClientField>[0]),
+      success: (saved) => `${clientLabel(saved)} services saved`,
     });
   }
 
@@ -557,7 +571,7 @@ export function ManageView(props: ManageViewProps) {
       {tab === 'clients' ? (
         <>
           <div className="tbl-wrap">
-            <table className="tbl mtbl" id="mClients" style={{ minWidth: 1180 }}>
+            <table className="tbl mtbl" id="mClients" style={{ minWidth: 1400 }}>
               <thead>
                 <tr>
                   <th style={{ width: 84 }}>Client ID</th>
@@ -566,6 +580,7 @@ export function ManageView(props: ManageViewProps) {
                   <th style={{ width: 92 }}>New / Old</th>
                   <th style={{ width: 132 }}>Client type</th>
                   <th style={{ width: 240 }}>Portal email</th>
+                  <th style={{ minWidth: 220 }}>Services</th>
                   <th style={{ minWidth: 260 }}>Assigned team</th>
                   <th style={{ width: 48 }} aria-label="Actions" />
                 </tr>
@@ -662,6 +677,9 @@ export function ManageView(props: ManageViewProps) {
                               </button>
                             </span>
                           </div>
+                        </td>
+                        <td>
+                          <ServicesPicker value={c.services} label={c.name} onChange={(next) => setServices(c, next)} />
                         </td>
                         <td>
                           <div className="achips">
@@ -1072,12 +1090,13 @@ export function ManageView(props: ManageViewProps) {
             newOld: 'New',
             onboarding: v.onboarding,
             portalEmail: '',
+            services: v.services ?? [],
           };
           setClientDraft(null);
           setClients((cs) => [temp, ...cs]);
           setClientModal(null);
           setHighlight(tmpId);
-          const res = await insertClient({ ...v, afterId: null });
+          const res = await insertClient({ ...v, services: normalizeServices(v.services ?? []), afterId: null });
           if (!res.ok) {
             setClients((cs) => cs.filter((c) => c.id !== tmpId));
             setClientDraft(v);
@@ -1429,18 +1448,20 @@ function ClientModal({
   open: boolean;
   clients: ManageClient[];
   onClose: () => void;
-  onSave: (v: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] }) => Promise<ActionResult<unknown>>;
-  draft?: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number] } | null;
+  onSave: (v: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number]; services?: string[] }) => Promise<ActionResult<unknown>>;
+  draft?: { name: string; onboarding: string; type: (typeof CLIENT_TYPES)[number]; services?: string[] } | null;
 }) {
   const [name, setName] = useState('');
   const [onboarding, setOnboarding] = useState('');
   const [type, setType] = useState<(typeof CLIENT_TYPES)[number]>(CLIENT_TYPES[0]);
+  const [services, setServices] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const { errors, setErrors, field } = useFormErrors();
   useEffect(() => {
     if (!open) return;
     setAttempted(false);
+    setServices(draft?.services ?? []);
     setName(draft?.name ?? '');
     setOnboarding(draft?.onboarding ?? todayIst());
     setType(draft?.type ?? CLIENT_TYPES[0]);
@@ -1456,7 +1477,7 @@ function ClientModal({
     setAttempted(true);
     if (!ready) return;
     setBusy(true);
-    const res = await onSave({ name: name.trim(), onboarding, type });
+    const res = await onSave({ name: name.trim(), onboarding, type, services });
     setBusy(false);
     if (!res.ok) setErrors({ form: res.error, ...(res.fieldErrors ?? {}) });
   }
@@ -1523,6 +1544,10 @@ function ClientModal({
             ))}
           </select>
         </label>
+        <div className="fl">
+          Services (optional)
+          <ServicesPicker value={services} label="this client" onChange={setServices} />
+        </div>
         <p className="m-0 text-[11.5px] text-muted">Cadence gives it the next client ID and a Tracker cell for every task.</p>
         {errors.form && !errors.name ? (
           <span className="err" role="alert">

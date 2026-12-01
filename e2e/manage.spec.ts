@@ -96,7 +96,7 @@ test.describe('Manage > Clients', () => {
     const wrap = page.locator('.tbl-wrap').first();
     const { scroll, client } = await wrap.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
     expect(scroll).toBeLessThanOrEqual(client + 1);
-    await expect(page.locator(`${clientsTable} select.asel`).first()).toContainText('+ Assign');
+    await expect(page.locator(`${clientsTable} select.asel[aria-label^="Assign a member"]`).first()).toContainText('+ Assign');
   });
 });
 

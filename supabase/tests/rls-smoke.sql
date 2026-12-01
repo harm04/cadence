@@ -565,4 +565,22 @@ select pg_temp.expect(
            where c.name = 'general' and not c.is_dm and m.user_id = '00000000-0000-0000-0000-0000000000d1'),
   'round 8: reactivating a member re-joins #general');
 
+-- Round 8b: services must come from the allowed list; a member cannot write them at all.
+select pg_temp.act_as(null);
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+with u as (update public.clients set services = array['Meta Ads'] where id = (select client_a from ids) returning 1)
+select pg_temp.expect((select count(*) from u) = 0, 'round 8b: a member cannot write services');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+do $$
+declare bad boolean := false;
+begin
+  begin
+    update public.clients set services = array['Billboards'] where client_code = 'PXL-024';
+  exception when check_violation then bad := true;
+  end;
+  perform pg_temp.expect(bad, 'round 8b: a value outside the list is rejected');
+end $$;
+update public.clients set services = array['Meta Ads','Website'] where client_code = 'PXL-024';
+select pg_temp.expect((select services from public.clients where client_code = 'PXL-024') = array['Meta Ads','Website'], 'round 8b: an allowed list is saved');
+
 rollback;

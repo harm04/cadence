@@ -1,3 +1,4 @@
+import { findService } from '@/lib/clients/services';
 /**
  * Pilot tools (spec 7) and a rule-based reader for plain requests. The rule
  * reader is the fallback when no AI key is set or the AI is down, so the main
@@ -7,6 +8,7 @@
 export const TOOL_NAMES = [
   'get_counts',
   'get_client_summary',
+  'list_clients_by_service',
   'get_overdue',
   'get_broken_links',
   'get_at_risk_clients',
@@ -32,6 +34,9 @@ export function parseIntent(raw: string): ToolCall | null {
     .replace(/\s+/g, ' ')
     .replace(/[?!]+$/, '');
   const t = text.toLowerCase();
+
+  const sv = /^(?:which|what|list|show)(?: me)?(?: all)?(?: the)? clients?(?: (?:have|has|with|on|using|get|use))\s+(.+)$/i.exec(text) ?? /^clients? (?:with|on|using)\s+(.+)$/i.exec(text);
+  if (sv && findService(sv[1] ?? '')) return { name: 'list_clients_by_service', args: { service: sv[1] ?? '' } };
 
   let m = /^(?:please )?(?:mark|set)\s+(.+?)\s+(?:as\s+|to\s+)?(done|due|na|n\/a|clear)\.?$/i.exec(text);
   if (m) return { name: 'set_tracker_status', args: { target: m[1], status: normStatus(m[2] ?? '') } };
@@ -101,6 +106,7 @@ export const PILOT_TOOLS = [
   tool('get_client_summary', 'One client: Tracker cells Done, Due, NA, not marked and overdue, and who is assigned.', { client: 'Client name or code' }, [
     'client',
   ]),
+  tool('list_clients_by_service', 'Active clients that have a given service: Website, Website SEO, Google SEO, Meta Ads, Google Ads, Review Consultation, Walk-in consultation or Influencer guidance consultation.', { service: 'Service name' }, ['service']),
   tool('get_overdue', 'Tracker tasks that are Due more than 7 days past their end date. Optional client name.', {
     client: 'Client name (optional)',
   }),

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
+import { ServicesPicker } from '@/components/clients/ServicesPicker';
 import { Button } from '@/components/ui/Button';
 import { StatusChip } from '@/components/ui/StatusChip';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
@@ -19,12 +20,13 @@ import { channelName, getRealtimeClient } from '@/lib/supabase/client';
 interface Props {
   data: Client360;
   editor: boolean;
+  services: string[];
   clients: Array<{ code: string; name: string }>;
   members: Array<{ id: string; short: string }>;
 }
 
 /** Client 360 (spec 3.6). No weekly message card here: only the link to Weekly Messages in Client reports. */
-export function Client360View({ data, editor, clients, members }: Props) {
+export function Client360View({ data, editor, services, clients, members }: Props) {
   const router = useRouter();
   const { toast } = useToast();
   const c = data.client;
@@ -238,6 +240,10 @@ export function Client360View({ data, editor, clients, members }: Props) {
                 <div>{formatDay(c.onboarding)}</div>
                 <div className="k">Portal email</div>
                 <div>{c.portalEmail || 'Not set'}</div>
+                <div className="k">Services</div>
+                <div>
+                  <ServicesField id={c.id} value={services} editor={editor} />
+                </div>
                 <div className="k">Data sheet</div>
                 <div>
                   <LinkField id={c.id} field="sheet_url" label="Data sheet" url={c.sheetUrl} editor={editor} />
@@ -285,6 +291,26 @@ export function Client360View({ data, editor, clients, members }: Props) {
       </div>
     </>
   );
+}
+
+/** Services chips in Details and links. Editors add and remove; the page refreshes after a save. */
+function ServicesField({ id, value, editor }: { id: string; value: string[]; editor: boolean }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [list, setList] = useState(value);
+  useEffect(() => setList(value), [value]);
+  async function change(next: string[]) {
+    const prev = list;
+    setList(next);
+    const res = await updateClientField({ id, field: 'services', value: next as never });
+    if (!res.ok) {
+      setList(prev);
+      toast(res.fieldErrors?.value ?? res.error, { tone: 'error' });
+      return;
+    }
+    router.refresh();
+  }
+  return <ServicesPicker value={list} label="this client" onChange={(n) => void change(n)} disabled={!editor} />;
 }
 
 /** A link in Details and links. Anyone who may edit clients can set or change it here (https:// only). */

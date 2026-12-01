@@ -712,3 +712,67 @@ describe('QA round 7', () => {
     expect(HELP_GUIDE).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`));
   });
 });
+
+describe('QA round 7b', () => {
+  const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+
+  it('how-to answers may repeat numbers from the guide, other invented numbers are still blocked', async () => {
+    const { guideNumbers, isHowToQuestion } = await import('@/lib/pilot/guide');
+    const { inventsNumbers } = await import('@/lib/pilot/intent');
+    const q1 = 'how do I change when a task happens';
+    const a1 = 'Open Manage > Tasks and type Day 5, By Day 10 or Days 31-40 in the When column. Saving sets Start and End.';
+    expect(isHowToQuestion(q1)).toBe(true);
+    expect(inventsNumbers(a1, q1)).toBe(true); // the old guard blocked it
+    expect(inventsNumbers(a1, q1, isHowToQuestion(q1) ? guideNumbers() : undefined)).toBe(false);
+
+    const q2 = "where do I add a client's data sheet and drive folder link";
+    const a2 = 'In Manage > Clients, the Data sheet and Drive folder columns take an https:// link. New clients such as PXL-030 appear at the top.';
+    expect(isHowToQuestion(q2)).toBe(true);
+    expect(inventsNumbers(a2, q2, isHowToQuestion(q2) ? guideNumbers() : undefined)).toBe(false);
+
+    // A made-up count is still refused, in a how-to question and in a data question.
+    const bad = 'You have 47 clients. Add one in Manage > Clients.';
+    expect(inventsNumbers(bad, 'how do I add a client', guideNumbers())).toBe(true);
+    expect(isHowToQuestion('how many clients do we have')).toBe(false);
+    expect(inventsNumbers('We have 12 clients.', 'how many clients do we have')).toBe(true);
+    expect(read('app/api/pilot/route.ts')).toContain('allowedFromGuide');
+  });
+
+  it('the guide says the banner shows on every page and names the Sound toggle in Team chat', async () => {
+    const { HELP_GUIDE } = await import('@/lib/pilot/guide');
+    expect(HELP_GUIDE).toContain('on every page, a banner under the top bar');
+    expect(HELP_GUIDE).toContain('Sound on/off button in the Team chat header');
+  });
+
+  it('a provider that does not answer in time is reported as timed out, without a retry', async () => {
+    const { runProvider, retry, resetDiscoveredModels } = await import('@/lib/pilot/llm');
+    resetDiscoveredModels();
+    retry.delayMs = 0;
+    delete process.env.GEMINI_MODEL;
+    let calls = 0;
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+    }) as typeof fetch;
+    try {
+      const r = await runProvider('gemini', 'k', { messages: [] }, { budgetMs: 15_000 });
+      expect(r.timedOut).toBe(true);
+      expect(r.message).toBeNull();
+      expect(calls).toBe(1);
+    } finally {
+      globalThis.fetch = orig;
+    }
+    const llm = read('lib/pilot/llm.ts');
+    expect(llm).toContain('CHAT_BUDGET_MS = 10_000');
+    expect(llm).toContain('TEST_BUDGET_MS = 15_000');
+    expect(llm).toContain('{ budgetMs: CHAT_BUDGET_MS }');
+    expect(read('lib/actions/manage.ts')).toContain('did not answer within 15 seconds. It may be busy; try again or rely on');
+  });
+
+  it('the Test result line keeps its height and Undo toasts last 8 seconds in Manage and Client 360', () => {
+    expect(read('components/manage/IntegrationCards.tsx')).toContain('minHeight: 16');
+    expect(read('components/manage/ManageView.tsx')).toMatch(/removed from \$\{who\}`, \{ action: \{ label: 'Undo'[^}]*\}, duration: 8000/);
+    expect(read('components/clients/Client360View.tsx')).toContain("label: 'Undo', onClick: () => void assign(userId, true) }, duration: 8000");
+  });
+});

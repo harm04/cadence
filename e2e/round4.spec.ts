@@ -351,3 +351,26 @@ test('r7-2: the desktop notification banner asks once and remembers', async ({ b
   }
   await ctx.close();
 });
+
+test('r7b: the unassign Undo toast stays for about 8 seconds', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const chip = page.locator('#mClients .achip button').first();
+  test.skip((await chip.count()) === 0, 'no assigned members');
+  await chip.click();
+  const undo = toast(page).getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  await page.waitForTimeout(6500);
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(toast(page)).toContainText('assigned to');
+});
+
+test('r7b: the Test result line does not move the row below', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=team');
+  const lines = page.locator('[data-testid^="test-result-"]');
+  test.skip((await lines.count()) === 0, 'no AI key rows');
+  const h = await lines.first().boundingBox();
+  expect(h!.height).toBeGreaterThanOrEqual(15);
+});

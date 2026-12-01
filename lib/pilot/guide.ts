@@ -12,7 +12,7 @@ Work
 - Tracker (/tracker): one row per client, one column per task. Click a cell to mark Done, Due or NA, or to open the task drawer for proof links, comments and approval. Filter chips above the table (All, Done, Due, NA, Not marked, Overdue) filter the cells.
 - Weekly tables (/weekly; Team Members see "My weekly table"): each person's tasks for the week with proof links. "+ Add this week's" starts a new week.
 - Weekly links (/weekly-links): proof links added in the weekly tables, in one list.
-- Team chat (/chat): channels, groups and direct messages for the team, with file attachments. Chat sound is on by default for everyone, and the Sound on/off button in the chat header turns it off or on. Desktop notifications: a banner at the top of the page asks once, press Enable and allow them in the browser; if it was dismissed, press Turn on notifications in the chat header or allow them in the browser's site settings.
+- Team chat (/chat): channels, groups and direct messages for the team, with file attachments. Chat sound is on by default for everyone; the Sound on/off button in the Team chat header turns it off or on. Desktop notifications: on every page, a banner under the top bar asks once; press Enable and allow them in the browser. If it was dismissed, press Turn on notifications in the chat header or allow them in the browser's site settings.
 Clients
 - Client 360 (/clients): one client's details on a single page (open it from the client list). Details and links shows the Data sheet and Drive folder links; an Admin or anyone who may edit clients can set or change them there with Set or Change. There is no portal link there; the portal link is in Manage > Clients and in Client portal.
 - Client reports (/reports): monthly report PDFs per client. Upload a report here.
@@ -20,7 +20,7 @@ Clients
 Team
 - Rules & blockers (/rules): how the tracker works, checklists and what is blocked.
 - Ops & playbook (/ops): automatic jobs, their health, and the playbook for when something breaks.
-- Manage (/manage, Admin only) has three tabs. Clients: newest client ID at the top (PXL-030 above PXL-029); add, edit and archive clients; columns for portal email, Data sheet link and Drive folder link (https:// links, an icon opens them in a new tab); the Copy portal link icon beside the portal email; Assigned team chips, where the x removes an assignment and a toast offers Undo. Tasks: the master task list and phases, owners and day offsets. The When column is typed text: Day N, By Day N or Days A-B (optionally followed by "after onboarding"), and saving it sets Start and End to match; changing Start or End rewrites When. Team: members and roles, passwords (an Admin sets or resets a member's password with the key icon), and the AI keys with a Test button.
+- Manage (/manage, Admin only) has three tabs. Clients: newest client ID at the top (PXL-030 above PXL-029); add, edit and archive clients; columns for portal email, Data sheet link and Drive folder link (https:// links, an icon opens them in a new tab); the Copy portal link icon beside the portal email; Assigned team chips, where the x removes an assignment and a toast offers Undo. Tasks: the master task list and phases, owners and day offsets. The When column is typed text: Day N, By Day N or Days A-B, for example "Day 5", "By Day 10" or "Days 31-40" (optionally followed by "after onboarding"), and saving it sets Start and End to match; changing Start or End rewrites When. Team: members and roles, passwords (an Admin sets or resets a member's password with the key icon), and the AI keys with a Test button.
 - Old /settings links go to Manage > Team.
 Client portal link
 - Clients sign in at the app address followed by /p with their portal email, then a 6-digit code sent by email. In Manage > Clients, the Copy portal link icon (a link symbol) beside a client's portal email copies that link with the email prefilled. It is disabled until a portal email is added. Client portal shows the link too.
@@ -68,3 +68,15 @@ export const WALKTHROUGH = `Here is how Cadence is laid out. Everything is in th
 - Ops & playbook: automatic jobs, their health and what to do when something breaks.
 - Manage: clients, the master task list and the team, plus AI keys (Admin only).
 Ask me about live data, such as which tasks are overdue or how a client is doing.`;
+
+/** Numbers that appear in the guide ("Day 5", "Days 31-40", "PXL-030", "360", "6-digit"). A how-to answer may repeat them. */
+export function guideNumbers(): Set<string> {
+  return new Set((HELP_GUIDE + WALKTHROUGH).match(/\d+/g) ?? []);
+}
+
+/** "how do I ...", "where do I / can I find ...", "how to ...", "what does ... do": questions the guide answers. */
+export function isHowToQuestion(raw: string): boolean {
+  const t = raw.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/\b(how many|how much|how long)\b/.test(t)) return false;
+  return /\b(how (do|can|should|would|does|to|is|are)|where (do|can|should|is|are|to)|what (does|is the) .* (do|mean|for)|which (page|tab|screen|button|menu)|steps? to)\b/.test(t);
+}

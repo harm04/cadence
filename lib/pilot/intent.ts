@@ -148,8 +148,8 @@ function tool(name: ToolName, description: string, props: Record<string, string>
 }
 
 /** Free-text answers may not carry numbers that are not in the question (spec 7: never invent metrics). */
-export function inventsNumbers(answer: string, question: string): boolean {
-  const allowed = new Set(question.match(/\d+/g) ?? []);
+export function inventsNumbers(answer: string, question: string, alsoAllowed?: ReadonlySet<string>): boolean {
+  const allowed = new Set([...(question.match(/\d+/g) ?? []), ...(alsoAllowed ?? [])]);
   return (answer.match(/\d+/g) ?? []).some((n) => !allowed.has(n));
 }
 

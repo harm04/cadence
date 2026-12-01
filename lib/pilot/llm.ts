@@ -116,6 +116,11 @@ async function listModels(key: LlmProviderKey, apiKey: string): Promise<string[]
   }
 }
 
+/** A slow provider hands over to the next one after this long (Pilot chat). */
+export const CHAT_BUDGET_MS = 10_000;
+/** The Test button gives up on a provider after this long. */
+export const TEST_BUDGET_MS = 15_000;
+
 /** Busy or failing provider: worth one more try, then the next model. */
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 /** Wait before the single retry. Tests set it to 0. */
@@ -139,14 +144,21 @@ export async function callProvider(
   apiKey: string,
   model: string,
   body: Record<string, unknown>,
-): Promise<{ status: number; message: LlmMessage | null; detail: string }> {
+  timeoutMs = 20_000,
+): Promise<{ status: number; message: LlmMessage | null; detail: string; timedOut?: boolean }> {
   const p = PROVIDERS.find((x) => x.key === key)!;
-  const res = await fetch(p.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, ...body }),
-    signal: AbortSignal.timeout(20_000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(p.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, ...body }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return { status: 0, message: null, detail: 'timeout', timedOut: true };
+    throw err;
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     let detail = '';
@@ -171,6 +183,8 @@ export interface RunResult {
   discovered: boolean;
   /** Every model tried, in order. */
   tried: string[];
+  /** The provider did not answer within the time allowed. */
+  timedOut?: boolean;
 }
 
 /**
@@ -180,7 +194,9 @@ export interface RunResult {
  * models are tried in turn. The model that worked is remembered for the life of the process.
  * Used by Pilot and by the Test button.
  */
-export async function runProvider(key: LlmProviderKey, apiKey: string, body: Record<string, unknown>): Promise<RunResult> {
+export async function runProvider(key: LlmProviderKey, apiKey: string, body: Record<string, unknown>, opts: { budgetMs?: number } = {}): Promise<RunResult> {
+  const deadline = Date.now() + (opts.budgetMs ?? 60_000);
+  const left = () => deadline - Date.now();
   const p = PROVIDERS.find((x) => x.key === key)!;
   const pinned = Boolean((process.env[p.env] ?? '').trim());
   const queue = [...modelsFor(key)];
@@ -191,11 +207,14 @@ export async function runProvider(key: LlmProviderKey, apiKey: string, body: Rec
     const model = queue.shift()!;
     if (tried.includes(model)) continue;
     tried.push(model);
-    let r = await callProvider(key, apiKey, model, body);
-    if (!r.message && RETRYABLE.has(r.status)) {
+    if (left() < 1000) break;
+    let r = await callProvider(key, apiKey, model, body, Math.min(20_000, left()));
+    if (r.timedOut) return { ...r, message: null, model, discovered: false, tried, timedOut: true };
+    if (!r.message && RETRYABLE.has(r.status) && left() > 2000) {
       console.error(`Pilot model busy, retrying once: provider=${key} model=${model} status=${r.status}`);
       await new Promise((res) => setTimeout(res, retry.delayMs));
-      r = await callProvider(key, apiKey, model, body);
+      r = await callProvider(key, apiKey, model, body, Math.min(20_000, left()));
+      if (r.timedOut) return { ...r, message: null, model, discovered: false, tried, timedOut: true };
     }
     last = { ...r, model, discovered: !p.models.includes(model), tried };
     if (r.message) {
@@ -207,7 +226,7 @@ export async function runProvider(key: LlmProviderKey, apiKey: string, body: Rec
     }
     console.error(`Pilot model call failed: provider=${key} model=${model} status=${r.status}${r.detail ? ` detail=${r.detail}` : ''}`);
     if (!RETIRED.has(r.status) && !RETRYABLE.has(r.status)) break;
-    if (!queue.length && !looked && !pinned) {
+    if (!queue.length && !looked && !pinned && left() > 3000) {
       looked = true;
       queue.push(...(await listModels(key, apiKey)).filter((m) => !tried.includes(m)).slice(0, 3));
     }
@@ -231,7 +250,7 @@ export async function chat(
         temperature: opts.temperature ?? 0.2,
         max_tokens: opts.maxTokens ?? 800,
         ...(opts.tools?.length ? { tools: opts.tools, tool_choice: 'auto' } : {}),
-      });
+      }, { budgetMs: CHAT_BUDGET_MS });
       if (r.message) return { message: r.message, model: r.model };
       lastError = r.status === 200 ? `${p.key} sent an empty answer` : `${p.key} answered ${r.status}`;
     } catch (err) {

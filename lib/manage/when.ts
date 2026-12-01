@@ -26,7 +26,7 @@ export function whenMatches(label: string, start: number, end: number): boolean 
 
 /** Reads a label back into offsets, or null when it is not one of the three forms. */
 export function parseWhen(label: string): { start: number; end: number } | null {
-  const base = label.replace(/\s+after onboarding$/i, '').trim();
+  const base = label.replace(/\s+after onboarding$/i, '').replace(/\s+/g, ' ').trim();
   let m = /^Day (\d{1,4})$/i.exec(base);
   if (m) {
     const d = Number(m[1]);
@@ -45,3 +45,6 @@ export function parseWhen(label: string): { start: number; end: number } | null 
   }
   return null;
 }
+
+/** Shown in the placeholder and in the error when a typed When is not understood. */
+export const WHEN_FORMS = '"Day 5", "By Day 10" or "Days 31-40" (add " after onboarding" if you like)';

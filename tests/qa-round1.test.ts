@@ -629,3 +629,86 @@ describe('QA round 6b: portal redirect and 6-digit code', () => {
     expect(mw).not.toContain("redirectTo('/p/sign-in')");
   });
 });
+
+describe('QA round 7', () => {
+  const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+
+  it('When accepts Day N, By Day N and Days A-B with an optional "after onboarding"', async () => {
+    const { parseWhen, WHEN_FORMS } = await import('@/lib/manage/when');
+    expect(parseWhen('Day 5')).toEqual({ start: 4, end: 4 });
+    expect(parseWhen('by day 10')).toEqual({ start: 0, end: 9 });
+    expect(parseWhen('Days 31-40 after onboarding')).toEqual({ start: 30, end: 39 });
+    expect(parseWhen('days  3-7')).toEqual({ start: 2, end: 6 });
+    expect(parseWhen('soon')).toBeNull();
+    expect(parseWhen('Days 9-3')).toBeNull();
+    expect(WHEN_FORMS).toContain('Days 31-40');
+    const view = read('components/manage/ManageView.tsx');
+    expect(view).toContain('label={`When for ${t.code}`}');
+    expect(view).toContain('rejectLocally(\'task\', t.id, field, `Use ${WHEN_FORMS}.`)');
+  });
+
+  it('the chime is louder, three notes, about a second, and limited so it cannot clip', async () => {
+    const { CHIME_GAIN, CHIME_NOTES, CHIME_SECONDS } = await import('@/lib/chat/chime');
+    expect(CHIME_NOTES.length).toBe(3);
+    expect(CHIME_GAIN).toBeGreaterThanOrEqual(0.5);
+    expect(CHIME_SECONDS).toBeGreaterThan(0.8);
+    expect(CHIME_SECONDS).toBeLessThan(1.3);
+    expect(read('lib/chat/chime.ts')).toContain('createDynamicsCompressor');
+  });
+
+  it('the notification banner asks once, on a click, and remembers; messages notify when the tab is visible too', () => {
+    const b = read('components/shell/NotifyBanner.tsx');
+    expect(b).toContain("Notification.permission !== 'default'");
+    expect(b).toContain('requestPermission');
+    expect(b).toContain('localStorage');
+    expect(b).toContain('Turn on desktop notifications for new chat messages');
+    expect(read('components/shell/AppShell.tsx')).toContain('<NotifyBanner />');
+    const u = read('components/shell/UnreadBadge.tsx');
+    expect(u).not.toContain("document.visibilityState !== 'visible') {");
+  });
+
+  it('the LIVE indicator is gone', () => {
+    expect(() => read('components/shell/LiveIndicator.tsx')).toThrow();
+    expect(read('components/shell/TopBar.tsx')).not.toContain('LiveIndicator');
+    expect(read('app/globals.css')).not.toMatch(/\.live\b/);
+    expect(read('app/globals.css')).not.toContain('cad-live');
+  });
+
+  it('Manage lists clients by client ID, newest first, with no manual reorder', () => {
+    expect(read('app/(app)/manage/page.tsx')).toContain("order('client_code', { ascending: false })");
+    const view = read('components/manage/ManageView.tsx');
+    expect(view).toContain('setClients((cs) => [temp, ...cs])');
+    expect(view).toContain('plain');
+  });
+
+  it('Data sheet and Drive folder links are editable in Manage and Client 360, https only', async () => {
+    const view = read('components/manage/ManageView.tsx');
+    expect(view).toContain('Data sheet link of');
+    expect(view).toContain('Drive folder link of');
+    expect(view).toContain('Use a full link that starts with https://');
+    const c360 = read('components/clients/Client360View.tsx');
+    expect(c360).toContain('LinkField');
+    expect(c360).toContain("field=\"sheet_url\"");
+    expect(read('lib/actions/manage.ts')).toContain('Use a full link that starts with https://');
+  });
+
+  it('removing an assignment offers Undo, and the AI test result sits on its own line', () => {
+    expect(read('components/manage/ManageView.tsx')).toContain("label: 'Undo', onClick: () => void toggleAssign(userId, clientId, true)");
+    expect(read('components/manage/IntegrationCards.tsx')).toContain("flexBasis: '100%'");
+  });
+
+  it('schema.sql carries the production hardening', () => {
+    const schema = read('supabase/schema.sql');
+    for (const f of ['enforce_member_task_rules', 'enforce_tracker_approvals', 'guard_chat_message_edit', 'guard_users_profile'])
+      expect(schema).toContain(`revoke execute on function public.${f}() from public, anon, authenticated;`);
+    expect(read('supabase/policies.sql')).toContain('using (auth_user_id = (select auth.uid()))');
+  });
+
+  it('the Pilot guide covers the round 7 changes', async () => {
+    const { HELP_GUIDE } = await import('@/lib/pilot/guide');
+    for (const t of ['By Day N', 'Days A-B', 'Data sheet', 'Drive folder', 'newest client ID', 'Chat sound is on by default', 'Desktop notifications', 'no longer has a LIVE', 'key icon', 'Copy portal link icon']) {
+      expect(HELP_GUIDE, t).toContain(t);
+    }
+    expect(HELP_GUIDE).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`));
+  });
+});

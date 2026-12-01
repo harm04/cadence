@@ -42,7 +42,7 @@ const optionalUrl = z
   .string()
   .trim()
   .max(2000, 'That link is too long.')
-  .refine((v) => v === '' || /^https?:\/\//i.test(v), 'Links must start with http:// or https://.');
+  .refine((v) => v === '' || /^https:\/\/\S+$/i.test(v), 'Use a full link that starts with https://');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date.');
 const clientName = z
   .string()

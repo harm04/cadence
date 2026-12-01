@@ -100,7 +100,7 @@ create policy clients_delete on public.clients
 create policy portal_users_admin on public.client_portal_users
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy portal_users_self on public.client_portal_users
-  for select to authenticated using (auth_user_id = auth.uid());
+  for select to authenticated using (auth_user_id = (select auth.uid()));
 
 -- ---------------------------------------------------------------------
 -- client_assignments, task_owners: staff read, Admin write

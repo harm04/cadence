@@ -6,7 +6,6 @@ import { MessageCircle } from 'lucide-react';
 import { headerFor, isViewOnlyPath } from '@/lib/nav';
 import { CadenceLockup } from '@/components/brand/CadenceLogo';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
-import { LiveIndicator } from './LiveIndicator';
 import { SearchBox } from './SearchBox';
 import { useShell } from './ShellContext';
 import type { ShellCounts } from './types';
@@ -18,7 +17,7 @@ interface TopBarProps {
 
 /**
  * Top bar (spec 1): brand, page title and subtitle, search, exactly one
- * Pilot button, LIVE indicator.
+ * Pilot button.
  */
 export const TopBar = forwardRef<HTMLInputElement, TopBarProps>(function TopBar({ counts, todayLabel }, searchRef) {
   const pathname = usePathname();
@@ -50,7 +49,6 @@ export const TopBar = forwardRef<HTMLInputElement, TopBarProps>(function TopBar(
         <MessageCircle strokeWidth={2} aria-hidden="true" />
         Pilot
       </button>
-      <LiveIndicator />
     </header>
   );
 });

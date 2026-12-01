@@ -88,18 +88,20 @@ interface SortableRowProps {
   highlight?: boolean;
   /** Saving: shown at once, dimmed and not editable until the server answers (QA round 2, item 5). */
   pending?: boolean;
+  /** No grip and no insert button: the table is not reorderable by hand (Manage > Clients lists newest first). */
+  plain?: boolean;
   children: ReactNode;
 }
 
 /** One row: 6-dot grip, the Sheets-style "+" at the boundary with the next row, then the cells. */
-export function SortableRow({ id, name, onInsert, highlight, pending, children }: SortableRowProps) {
+export function SortableRow({ id, name, onInsert, highlight, pending, plain, children }: SortableRowProps) {
   const { ids, activeId, overId } = useContext(DragContext);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useSortable({ id });
   let drop: 'drop-a' | 'drop-b' | null = null;
   if (activeId && overId === id && activeId !== id) drop = ids.indexOf(id) > ids.indexOf(activeId) ? 'drop-a' : 'drop-b';
   return (
     <tr ref={setNodeRef} data-row={id} className={cx(drop, isDragging && 'dragging', highlight && 'own row-flash', pending && 'row-pending')} aria-busy={pending || undefined}>
-      <td className="dh">
+      {plain ? null : <td className="dh">
         <button
           type="button"
           ref={setActivatorNodeRef}
@@ -116,7 +118,7 @@ export function SortableRow({ id, name, onInsert, highlight, pending, children }
             <Plus aria-hidden="true" />
           </button>
         ) : null}
-      </td>
+      </td>}
       {children}
     </tr>
   );

@@ -12,7 +12,7 @@ export default async function ManagePage({ searchParams }: { searchParams: Promi
   const supabase = await createClient();
   // One round of parallel queries; archived and deactivated rows come along for the Restore lists.
   const [clients, tasks, phases, team, assignments, integrations] = await Promise.all([
-    supabase.from('clients').select(`${CLIENT_COLUMNS}, archived_at`).order('sort_order').order('client_code'),
+    supabase.from('clients').select(`${CLIENT_COLUMNS}, archived_at`).order('client_code', { ascending: false }),
     supabase.from('tasks_master').select(`${TASK_COLUMNS}, archived_at`).order('phase_seq').order('sort_order'),
     supabase.from('phases_v').select('phase_seq, phase_code, phase_name').order('phase_seq'),
     supabase.from('team_public').select(`${MEMBER_COLUMNS}, is_active`).order('sort_order'),

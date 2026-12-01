@@ -209,7 +209,7 @@ test('9: a staff email cannot be a client portal email, and nothing is sent or s
   expect(one(`select count(*) from clients where lower(portal_email) = lower(${q(staff)})`)).toBe('0');
 
   // Older data: a staff email already stored on a client disables Copy portal link, with the reason as its tooltip.
-  const id = one(`select id from clients where archived_at is null order by sort_order limit 1`);
+  const id = one(`select id from clients where archived_at is null order by client_code desc limit 1`);
   const before = one(`select coalesce(portal_email, '') from clients where id = '${id}'`);
   sql(`update clients set portal_email = ${q(staff)} where id = '${id}'`);
   try {
@@ -241,5 +241,113 @@ test('11: a pasted code with spaces becomes 6 digits in the code box', async ({ 
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await expect(page.locator('#inCode')).toHaveValue('123456');
+  await ctx.close();
+});
+
+test('r7-1: typing When sets Start and End, and bad text shows the accepted forms', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=tasks');
+  const row = page.locator('#mTasks tbody tr').first();
+  const code = (await row.locator('td:nth-child(3)').innerText()).trim();
+  const was = sql(`select when_rule || '|' || offset_days || '|' || offset_end_days from tasks_master where task_code = ${q(code)}`)[0]!;
+  const when = page.getByLabel(`When for ${code}`);
+  try {
+    await when.fill('Days 31-40 after onboarding');
+    await when.press('Enter');
+    await expect(page.getByLabel(`Start day of ${code}`)).toHaveValue('30');
+    await expect(page.getByLabel(`End day of ${code}`)).toHaveValue('39');
+    await expect
+      .poll(() => one(`select offset_days || ',' || offset_end_days from tasks_master where task_code = ${q(code)}`))
+      .toBe('30,39');
+    await when.fill('By Day 12');
+    await when.press('Enter');
+    await expect(page.getByLabel(`End day of ${code}`)).toHaveValue('11');
+    await when.fill('whenever');
+    await when.press('Enter');
+    await expect(page.locator('.cell-err')).toContainText('Days 31-40');
+    await expect(when).toHaveValue('By Day 12');
+    // Changing End rewrites When.
+    const end = page.getByLabel(`End day of ${code}`);
+    await end.fill('20');
+    await end.press('Enter');
+    await expect(when).toHaveValue('Days 1-21');
+  } finally {
+    const [w, a, b] = was.split('|');
+    sql(`update tasks_master set when_rule = ${q(w!)}, offset_days = ${a}, offset_end_days = ${b} where task_code = ${q(code)}`);
+  }
+});
+
+test('r7-4/5: newest client first, links editable in Manage and Client 360', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const codes = (await page.locator('#mClients tbody tr td:nth-child(1)').allInnerTexts()).map((c) => c.trim());
+  expect([...codes].sort().reverse()).toEqual(codes);
+  expect(codes[0]).toBe(one(`select max(client_code) from clients where archived_at is null`));
+  await expect(page.locator('#mClients .grip')).toHaveCount(0);
+
+  const row = page.locator('#mClients tbody tr').first();
+  const sheet = row.getByLabel(/^Data sheet link of/);
+  const drive = row.getByLabel(/^Drive folder link of/);
+  const id = one(`select id from clients where client_code = ${q(codes[0]!)}`);
+  const before = one(`select coalesce(sheet_url,'') || '|' || coalesce(drive_url,'') from clients where id = '${id}'`);
+  try {
+    await sheet.fill('not a link');
+    await sheet.press('Enter');
+    await expect(page.locator('.cell-err')).toContainText('https://');
+    await sheet.fill('http://insecure.example.test/x');
+    await sheet.press('Enter');
+    await expect(page.locator('.cell-err')).toContainText('https://');
+    await sheet.fill('https://sheet.example.test/d/1');
+    await sheet.press('Enter');
+    await drive.fill('https://drive.example.test/f/1');
+    await drive.press('Enter');
+    await expect.poll(() => one(`select sheet_url || '|' || drive_url from clients where id = '${id}'`)).toBe('https://sheet.example.test/d/1|https://drive.example.test/f/1');
+    await expect(row.getByRole('link', { name: /^Open Data sheet link/ })).toHaveAttribute('target', '_blank');
+
+    await page.goto(`/clients/${codes[0]}`);
+    await expect(page.getByRole('link', { name: /sheet.example.test/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Change Data sheet link' }).click();
+    await page.getByLabel('Data sheet link').fill('nope');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.err')).toContainText('https://');
+    await page.getByLabel('Data sheet link').fill('https://sheet.example.test/d/2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => one(`select sheet_url from clients where id = '${id}'`)).toBe('https://sheet.example.test/d/2');
+  } finally {
+    const [a, b] = before.split('|');
+    sql(`update clients set sheet_url = ${a ? q(a) : 'null'}, drive_url = ${b ? q(b) : 'null'} where id = '${id}'`);
+  }
+});
+
+test('r7-6: removing an assignment offers Undo without a dialog', async ({ as }) => {
+  const page = await as('admin');
+  await page.goto('/manage?tab=clients');
+  const chip = page.locator('#mClients .achip button').first();
+  test.skip((await chip.count()) === 0, 'no assigned members');
+  const label = (await chip.getAttribute('aria-label'))!;
+  await chip.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const t = toast(page);
+  await expect(t).toContainText('removed from');
+  await t.getByRole('button', { name: 'Undo' }).click();
+  await expect(toast(page)).toContainText('assigned to');
+  await expect(page.getByRole('button', { name: label }).first()).toBeVisible();
+});
+
+test('r7-2: the desktop notification banner asks once and remembers', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: (await import('./env')).authFile('admin'), viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto('/tracker');
+  const banner = page.getByRole('region', { name: 'Desktop notifications' });
+  const permission = await page.evaluate(() => Notification.permission);
+  if (permission === 'default') {
+    await expect(banner).toContainText('Turn on desktop notifications for new chat messages');
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(banner).toHaveCount(0);
+    await page.reload();
+    await expect(banner).toHaveCount(0);
+  } else {
+    await expect(banner).toHaveCount(0);
+  }
   await ctx.close();
 });

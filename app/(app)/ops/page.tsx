@@ -33,8 +33,7 @@ export default async function OpsPage() {
     supabase
       .from('evidence_links')
       .select('id, url, http_status, last_checked_at, tracker_entries(clients(name), tasks_master(title)), member_tasks(title)')
-      .not('http_status', 'is', null)
-      .or('http_status.lt.200,http_status.gt.299')
+      .in('http_status', [404, 410])
       .order('last_checked_at', { ascending: false })
       .limit(50),
     supabase.from('playbook_entries').select('id, title, body, sort_order').eq('kind', 'playbook').order('sort_order'),

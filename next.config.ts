@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
+    // Round 9: never replay an old page payload on back/forward or link clicks.
+    staleTimes: { dynamic: 0, static: 0 },
     serverActions: {
       // Report PDFs are uploaded straight to Supabase Storage, so actions stay small.
       bodySizeLimit: '2mb',

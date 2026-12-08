@@ -1,5 +1,6 @@
 'use client';
 
+import { useFreshOnShow } from '@/lib/hooks/useFreshOnShow';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
@@ -74,6 +75,7 @@ type Week = 1 | 2 | 3 | 4;
 /** Weekly tables (spec 3.3): one table per person, weeks 1 to 4, proof links and the two-step approval. */
 export function WeeklyView({ tabs, showTabs, current, month, months, initial, clients, assignedByMember }: WeeklyViewProps) {
   const router = useRouter();
+  useFreshOnShow(() => router.refresh(), { onMount: false });
   const { actor, user, setTaskDrawerOpen } = useShell();
   const { toast } = useToast();
   const [table, setTable] = useState(initial);

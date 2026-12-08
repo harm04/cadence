@@ -53,6 +53,16 @@ function table(cols: Col[], rows: { cells: Cell[]; attrs?: string }[], empty: st
     .join('')}</colgroup><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+/** Work Log proof: the first links (up to 3), then "+N more" which opens Live Links filtered by service. */
+function proofCell(d: DoneRow): string {
+  if (!d.links.length) return link(undefined);
+  const shown = d.links.slice(0, 3).map((u) => link(u)).join('<br>');
+  const more = d.links.length - 3;
+  return more > 0
+    ? `${shown}<br><button type="button" class="lnk" data-goto="live-links" data-svc="${esc(d.service)}">+${more} more</button>`
+    : shown;
+}
+
 function link(url: string | undefined): string {
   if (!url) return '<span class="dash">-</span>';
   let host = url;
@@ -104,7 +114,7 @@ function doc(title: string, body: string, bodyAttrs = ''): string {
 }
 
 const PORTAL_SCRIPT = `(function(){
-function tabs(){document.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){show(b.dataset.tab);scrollTo(0,0)}})}
+function tabs(){document.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){show(b.dataset.tab);scrollTo(0,0)}});document.querySelectorAll('[data-goto]').forEach(function(b){b.onclick=function(){show(b.dataset.goto);var ps=document.querySelectorAll('#panel-'+b.dataset.goto+' .pill');for(var i=0;i<ps.length;i++){if(ps[i].dataset.filter===b.dataset.svc){ps[i].click();break}}scrollTo(0,0)}})}
 function show(k){document.querySelectorAll('[data-tab]').forEach(function(x){x.setAttribute('aria-selected',String(x.dataset.tab===k))});document.querySelectorAll('[role=tabpanel]').forEach(function(p){p.hidden=p.id!=='panel-'+k});try{sessionStorage.setItem('cadence.portal.tab',k)}catch(e){}}
 function pills(root){root.querySelectorAll('.pills,.toolbar').forEach(function(g){g.querySelectorAll('.pill').forEach(function(p){p.onclick=function(){g.querySelectorAll('.pill').forEach(function(x){x.setAttribute('aria-pressed',String(x===p))});apply(g,p)}})})}
 function apply(g,p){var panel=g.closest('[role=tabpanel]');if(!panel)return;var tb=panel.querySelector('tbody');if(!tb)return;
@@ -170,7 +180,7 @@ ${table(
     ['Status', '11%'],
     ['Proof link', '17%', 'c-link'],
   ],
-  m.workLog.map((d) => ({ cells: [...doneRow(d), link(d.links[0])], attrs: `data-date="${esc(d.dateIso)}" data-svc="${esc(d.service)}"` })),
+  m.workLog.map((d) => ({ cells: [...doneRow(d), proofCell(d)], attrs: `data-date="${esc(d.dateIso)}" data-svc="${esc(d.service)}"` })),
   'Finished work is listed here with a proof link for each task.',
 )}<p class="legend">Status: Done = finished and live · In progress = we are working on it now · Planned = scheduled for the coming days</p></section>`;
 

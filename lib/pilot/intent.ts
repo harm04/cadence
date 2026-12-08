@@ -9,6 +9,7 @@ export const TOOL_NAMES = [
   'get_counts',
   'get_client_summary',
   'list_clients_by_service',
+  'get_todays_tasks',
   'get_overdue',
   'get_broken_links',
   'get_at_risk_clients',
@@ -69,6 +70,9 @@ export function parseIntent(raw: string): ToolCall | null {
     return { name: 'add_member_task', args: { title: m[1], client: m[2], member: who, due: m[4] } };
   }
 
+  const today = parseTodaysTasks(text);
+  if (today) return { name: 'get_todays_tasks', args: { member: today } };
+
   if (/\bhow many\b/.test(t) && /\boverdue\b/.test(t)) return { name: 'get_overdue', args: {} };
   // Simple data questions (QA item 15): answered from the database, with or without an AI key.
   m = /^(?:how many|number of|count(?: of)?|total(?: number of)?)\s+(?:active\s+)?(clients?|customers?|tasks?|team members?|members?|people|staff|users?|phases?)\b/i.exec(t);
@@ -82,6 +86,23 @@ export function parseIntent(raw: string): ToolCall | null {
   if (/\breports?\b/.test(t) && /\b(no|missing|not uploaded|without)\b/.test(t)) return { name: 'get_missing_reports', args: {} };
   if (STATUS.test(t) && /^(mark|set)\b/.test(t)) return null;
   return null;
+}
+
+const TODAY_RE =
+  /\btoday['’]?s?\b.*\btasks?\b|\btasks?\b.*\b(?:today|due today)\b|\bwhat(?:['’]?s| is| are)? (?:on )?(?:my|\w+['’]?s) (?:plate|list)\b|\bmy tasks\b|\bwhat (?:do|should) i (?:have|do|work on)\b/i;
+const NOT_NAMES = /^(?:today|the|my|our|all|any|some|what|whats|there|that|this)$/i;
+
+/** "what are today's tasks", "my tasks today", "Ameen's tasks today": the member, "me" or "everyone"; null when it is another question. */
+function parseTodaysTasks(text: string): string | null {
+  if (/^how many\b/i.test(text) || !TODAY_RE.test(text)) return null;
+  if (/\b(?:everyone|everybody|the team|whole team|all members)\b/i.test(text)) return 'everyone';
+  if (/\b(?:my|me|i)\b/i.test(text)) return 'me';
+  const s = text.replace(/^(?:please )?(?:what(?:['’]?s| is| are)?|show me|show|list|give me|tell me)\s+/i, '').replace(/^the\s+/i, '');
+  const poss = /^([a-z][\w.]*(?: [\w.]+)?)['’]s\s+(?:today(?:['’]s)?\s+)?tasks?\b/i.exec(s) ?? /^([a-z][\w.]*)\s+todays?\s+tasks?\b/i.exec(s);
+  if (poss && !NOT_NAMES.test(poss[1] ?? '')) return poss[1] ?? 'me';
+  const forWho = /\btasks?\s+(?:for|of)\s+([a-z][\w.]*)/i.exec(s);
+  if (forWho && !NOT_NAMES.test(forWho[1] ?? '')) return forWho[1] ?? 'me';
+  return 'me';
 }
 
 function countKind(s: string): string {
@@ -107,10 +128,15 @@ export const PILOT_TOOLS = [
     'client',
   ]),
   tool('list_clients_by_service', 'Active clients that have a given service: Website, Website SEO, Google SEO, Meta Ads, Google Ads, Review Consultation, Walk-in consultation or Influencer guidance consultation.', { service: 'Service name' }, ['service']),
+  tool(
+    'get_todays_tasks',
+    "Today's tasks: what is due today, what is in progress and how many are overdue, for the signed-in user or a named team member (Admin only for others, or everyone). Use for: today's tasks, what is due today, what should I work on, someone's tasks today.",
+    { member: 'Team member name, "me" (default) or "everyone"' },
+  ),
   tool('get_overdue', 'Tracker tasks that are Due more than 7 days past their end date. Optional client name.', {
     client: 'Client name (optional)',
   }),
-  tool('get_broken_links', 'Proof links whose last check did not return HTTP 200.', {}),
+  tool('get_broken_links', 'Proof links that are really gone (HTTP 404 or 410). Links a site would not let Cadence check are reported separately as not verified.', {}),
   tool('get_at_risk_clients', 'Clients with overdue tasks or broken proof links, worst first.', {}),
   tool('get_missing_reports', 'Clients with no monthly report uploaded for last month.', {}),
   tool(
@@ -161,7 +187,7 @@ export function inventsNumbers(answer: string, question: string, alsoAllowed?: R
 
 /** What Pilot can answer without an AI key. Lists capabilities only: no example names or numbers. */
 export const PILOT_HELP =
-  'I can answer from Cadence data: how many clients, tasks, phases or team members there are, how one client is doing, overdue tasks, broken proof links, clients at risk and missing reports. I can also make changes you are allowed to make, such as setting a Tracker status, assigning a client to a team member, adding a proof link or adding a task to a weekly table.';
+  'I can answer from Cadence data: how many clients, tasks, phases or team members there are, how one client is doing, what is due today for you or a team member, overdue tasks, broken proof links, clients at risk and missing reports. I can also make changes you are allowed to make, such as setting a Tracker status, assigning a client to a team member, adding a proof link or adding a task to a weekly table.';
 
 export const PILOT_NOT_CONFIGURED =
   'Pilot AI is not configured, so I can only answer the questions I know. An Admin can add a Groq or Gemini key in Manage > Team.';

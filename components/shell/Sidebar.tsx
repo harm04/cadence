@@ -33,7 +33,7 @@ export function Sidebar({ counts }: { counts: ShellCounts }) {
               const href = item.key === 'weekly' && !admin ? `/weekly/${weeklyTabSlug(user.weeklyTab)}` : item.href;
               const current = isActive(item, pathname);
               return (
-                <Link key={item.key} href={href} className="nav" aria-current={current ? 'page' : undefined}>
+                <Link key={item.key} href={href} prefetch={false} className="nav" aria-current={current ? 'page' : undefined}>
                   <NavIcon name={item.key} />
                   {!admin && item.memberLabel ? item.memberLabel : item.label}
                   <span className="cnt">

@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       content: [
         'You are Pilot, the assistant inside Cadence, the Pixelizt agency work tracker.',
         `Signed-in user: ${user.name} (${user.role === 'admin' ? 'Admin, can change anything' : 'Team Member, own table only'}). Today in IST: ${todayIst()}. Current page: ${page}.`,
-        'For any question about tasks, links, clients or reports, call a tool. For any change, call the matching tool with the names exactly as the user wrote them; the server checks permission and matches names.',
+        'For any question about tasks, links, clients or reports, call a tool. For today tasks or the tasks of a named person call get_todays_tasks. For any change, call the matching tool with the names exactly as the user wrote them; the server checks permission and matches names.',
         'Never state a number, count or metric yourself. Only tools return numbers. If no tool fits, answer in one or two short sentences without numbers.',
         'Write plain sentences. No emoji. Use hyphens, never long dashes.',
         GUIDE_RULES,
@@ -101,7 +101,12 @@ export async function POST(request: Request) {
       });
     }
     calls = calls.slice(0, 3);
-    if (!calls.length) freeText = res.message.content?.trim() || null;
+    if (!calls.length) {
+      // A model that skipped the tool for a today's-tasks question is overruled by the rule reader.
+      const rule = parseIntent(message);
+      if (rule?.name === 'get_todays_tasks') calls = [rule];
+      else freeText = res.message.content?.trim() || null;
+    }
   } catch (err) {
     if (!(err instanceof LlmUnavailableError)) console.error('Pilot model call failed', err instanceof Error ? err.name : 'unknown');
     const intent = parseIntent(message);

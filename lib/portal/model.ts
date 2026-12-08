@@ -26,6 +26,7 @@ export const portalSnapshotSchema = z.object({
       status: z.enum(['Due', 'Done', 'NA']).nullable(),
       start: dateStr,
       due: dateStr,
+      doneOn: dateStr.nullable().optional(),
       task: z.string(),
       phase: z.string(),
       updated: z.string(),
@@ -149,10 +150,11 @@ export function buildPortalModel(s: PortalSnapshot, today: string, now: Date = n
   const weekEnd = addBusinessDays(weekStart, 6);
 
   const done: DoneRow[] = s.entries
-    .filter((e) => e.status === 'Done' && e.due <= today)
+    .filter((e) => e.status === 'Done')
     .map((e) => ({
-      date: formatDay(e.due),
-      dateIso: e.due,
+      // Done is Done: work finished ahead of its due date shows too, dated by when it was finished.
+      date: formatDay(e.doneOn ?? (e.due < today ? e.due : today)),
+      dateIso: e.doneOn ?? (e.due < today ? e.due : today),
       service: serviceOf(e.task, e.phase),
       task: e.task,
       links: e.links.map((l) => l.url),

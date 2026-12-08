@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inventsNumbers, parseIntent, PILOT_TOOLS, TOOL_NAMES } from '@/lib/pilot/intent';
 import { resolveName, similarity, splitClientTask } from '@/lib/pilot/fuzzy';
+import { formatTasksToday } from '@/lib/pilot/tasksToday';
 import { pilotDenial, AUTHORITY_DENIED } from '@/lib/auth/permissions';
 
 describe('pilot intents (rule fallback)', () => {
@@ -100,5 +101,52 @@ describe('QA items 15 and 26: data questions and the bubble label', () => {
     const src = readFileSync('components/shell/PilotDrawer.tsx', 'utf8');
     expect(src).not.toMatch(/'me' : 'bot'/);
     expect(readFileSync('app/globals.css', 'utf8')).not.toMatch(/\.ai-msg\.me\b/);
+  });
+});
+
+describe('round 9: today\'s tasks', () => {
+  it.each([
+    ['what are today\'s tasks', 'me'],
+    ['show me today\'s tasks', 'me'],
+    ['my tasks today', 'me'],
+    ['what is harsh todays tasks', 'harsh'],
+    ['Ameen\'s tasks today', 'Ameen'],
+    ['what tasks are due today', 'me'],
+    ['what should I work on today', 'me'],
+    ['everyone\'s tasks today', 'everyone'],
+    ['Member 1\'s tasks today', 'Member 1'],
+  ])('%s', (q, member) => {
+    expect(parseIntent(q)).toEqual({ name: 'get_todays_tasks', args: { member } });
+  });
+  it('keeps the client summary and count rules', () => {
+    expect(parseIntent('show me Maplewood')?.name).toBe('get_client_summary');
+    expect(parseIntent('how many tasks are there')?.name).toBe('get_counts');
+  });
+  it('is a listed tool', () => {
+    expect(TOOL_NAMES).toContain('get_todays_tasks');
+    expect(PILOT_TOOLS.some((t) => t.function.name === 'get_todays_tasks')).toBe(true);
+  });
+});
+
+describe('round 9: formatTasksToday', () => {
+  const t = (n: number) => ({ clientCode: `PXL-00${n % 9}`, clientName: `Client ${n}`, taskCode: `TASK-0${n}`, title: `Task ${n}`, due: '2026-12-08' });
+  const many = Array.from({ length: 11 }, (_, i) => t(i + 1));
+  it('groups, caps at 8 and counts the rest', () => {
+    const r = formatTasksToday({ dueToday: many, inProgress: many.slice(0, 2), dueTodayCount: 11, inProgressCount: 2, overdueCount: 3, own: [] }, 'Member A', '2026-12-08');
+    expect(r.text).toContain('Tasks for Member A today');
+    expect(r.text).toContain('Due today:');
+    expect(r.text).toContain('and 3 more.');
+    expect(r.text).toContain('In progress:');
+    expect(r.text).toContain('Overdue: 3 (see Weekly)');
+    expect(r.links).toHaveLength(3);
+    expect(r.links[0]?.href).toBe('/tracker?client=PXL-001&task=TASK-01');
+  });
+  it('says nothing is due and shows the counts', () => {
+    const r = formatTasksToday({ dueToday: [], inProgress: [], dueTodayCount: 0, inProgressCount: 12, overdueCount: 5, own: [] }, 'Member A', '2026-12-08');
+    expect(r.text).toContain('Nothing is due today for Member A. 12 tasks are in progress and 5 are overdue.');
+  });
+  it('has no long dashes', () => {
+    const r = formatTasksToday({ dueToday: many, inProgress: [], overdueCount: 0, own: [] }, 'Member A', '2026-12-08');
+    expect(r.text).not.toMatch(/[\u2013\u2014]/);
   });
 });

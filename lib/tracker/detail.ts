@@ -1,3 +1,4 @@
+import { linkChip, linkState } from '@/lib/tracker/linkState';
 /**
  * Shape of public.entry_detail() (task drawer data) and the text for each
  * activity line. Pure: safe on the server and in the browser.
@@ -25,7 +26,9 @@ export function describeActivity(a: ActivityItem): ActivityText {
     if (a.action === 'created') return { text: 'added a proof link', value: val(a.after, 'url') ?? '' };
     if (a.action === 'deleted') return { text: 'removed a proof link', value: val(a.before, 'url') ?? '' };
     const code = val(a.after, 'http_status');
-    return code ? { text: 'checked a proof link:', value: `HTTP ${code}` } : { text: 'updated a proof link' };
+    if (!code) return { text: 'updated a proof link' };
+    const st = linkState(Number(code));
+    return st === 'broken' ? { text: 'checked a proof link:', value: `link is broken (${code})` } : st === 'ok' ? { text: 'checked a proof link:', value: `HTTP ${code}` } : { text: 'checked a proof link:', value: 'not verified' };
   }
   switch (a.action) {
     case 'status_changed': {
@@ -55,13 +58,11 @@ export function describeActivity(a: ActivityItem): ActivityText {
   }
 }
 
-/** Short HTTP label for an evidence link: "200", "404", "Not checked" or "No reply". */
+/** Chip text for an evidence link (see linkState). */
 export function httpLabel(code: number | null): string {
-  if (code === null) return 'Not checked';
-  if (code === 0) return 'No reply';
-  return String(code);
+  return linkChip(code).text;
 }
 
 export function linkIsOk(code: number | null): boolean {
-  return code !== null && code >= 200 && code < 300;
+  return linkState(code) === 'ok';
 }

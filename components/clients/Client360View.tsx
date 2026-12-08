@@ -1,5 +1,6 @@
 'use client';
 
+import { useFreshOnShow } from '@/lib/hooks/useFreshOnShow';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import { StatusChip } from '@/components/ui/StatusChip';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
 import { useToast } from '@/components/ui/Toast';
 import { updateClientField } from '@/lib/actions/manage';
-import { setAssignment } from '@/lib/actions/weekly';
+import { reassignClient, setAssignment } from '@/lib/actions/weekly';
 import { formatDay } from '@/lib/domain/dates';
 import { weekRangeLabel } from '@/lib/domain/weeklyMessage';
 import { rememberClient } from '@/lib/lastClient';
@@ -28,6 +29,7 @@ interface Props {
 /** Client 360 (spec 3.6). No weekly message card here: only the link to Weekly Messages in Client reports. */
 export function Client360View({ data, editor, services, clients, members }: Props) {
   const router = useRouter();
+  useFreshOnShow(() => router.refresh(), { onMount: false });
   const { toast } = useToast();
   const c = data.client;
   const [team, setTeam] = useState(data.team);
@@ -69,6 +71,20 @@ export function Client360View({ data, editor, services, clients, members }: Prop
       router.refresh();
     } else if (on) toast(`${c.name} assigned to ${short} · added to their weekly table`);
     else toast(`${c.name} removed from ${short}`, { action: { label: 'Undo', onClick: () => void assign(userId, true) }, duration: 8000 });
+  }
+
+  async function move(fromId: string, toId: string) {
+    const toShort = members.find((m) => m.id === toId)?.short ?? '';
+    const fromShort = members.find((m) => m.id === fromId)?.short ?? '';
+    setTeam((t) => [...t.filter((m) => m.id !== fromId && m.id !== toId), { id: toId, short: toShort, isAdmin: false }]);
+    const res = await reassignClient({ clientId: c.id, fromId, toId });
+    if (!res.ok) {
+      toast(res.error, { tone: 'error' });
+      router.refresh();
+      return;
+    }
+    toast(`${c.name} moved from ${fromShort} to ${toShort}`, { action: { label: 'Undo', onClick: () => void move(toId, fromId) }, duration: 8000 });
+    router.refresh();
   }
 
   const weekEnd = new Date(Date.parse(`${data.weekStart}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
@@ -202,6 +218,23 @@ export function Client360View({ data, editor, services, clients, members }: Prop
                       >
                         <X size={11} aria-hidden="true" />
                       </button>
+                    ) : null}
+                    {editor && members.some((x) => !team.some((t) => t.id === x.id)) ? (
+                      <select
+                        className="amove"
+                        value=""
+                        aria-label={`Move ${c.name} from ${m.short} to`}
+                        onChange={(e) => e.target.value && void move(m.id, e.target.value)}
+                      >
+                        <option value="">Move to</option>
+                        {members
+                          .filter((x) => !team.some((t) => t.id === x.id))
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.short}
+                            </option>
+                          ))}
+                      </select>
                     ) : null}
                   </span>
                 ))}

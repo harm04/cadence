@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { cx } from '@/components/ui/cx';
 import { addWeeklyLink, removeWeeklyLink } from '@/lib/actions/weekly';
-import { httpLabel, linkIsOk } from '@/lib/tracker/detail';
+import { linkChip } from '@/lib/tracker/linkState';
 import type { WeeklyLink } from '@/lib/weekly/model';
 
 interface EvidenceCellProps {
@@ -57,15 +57,15 @@ export function EvidenceCell({ target, links, canAdd, canRemove, onChanged }: Ev
   return (
     <div className="evl">
       {links.map((l) => {
-        const ok = linkIsOk(l.http);
-        const unknown = l.http === null;
+        const chip = linkChip(l.http);
+        const cls = chip.state === 'broken' ? 'bad' : chip.state === 'ok' ? '' : 'unk';
         return (
           <div key={l.id} className="evc">
-            <span className={cx('d', !ok && (unknown ? 'unk' : 'bad'))} aria-hidden="true" />
+            <span className={cx('d', cls)} aria-hidden="true" />
             <a className="u" href={l.url} target="_blank" rel="noopener noreferrer nofollow" title={l.url}>
               {l.url.replace(/^https?:\/\//i, '')}
             </a>
-            <span className={cx('code', !ok && (unknown ? 'unk' : 'bad'))}>{httpLabel(l.http)}</span>
+            <span className={cx('code', cls)} title={chip.hint}>{chip.text}</span>
             {canRemove(l) ? (
               <button
                 type="button"

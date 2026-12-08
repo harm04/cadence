@@ -1,5 +1,6 @@
 'use client';
 
+import { useFreshOnShow } from '@/lib/hooks/useFreshOnShow';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ function greeting(): string {
 
 export function TodayView({ data, checks, firstName, clients, team }: Props) {
   const router = useRouter();
+  useFreshOnShow(() => router.refresh(), { onMount: false });
   const { toast } = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);

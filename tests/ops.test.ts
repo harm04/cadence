@@ -5,8 +5,8 @@ import { JOB_KEYS, JOBS, istParts, nextRun, runStatus, shouldRun, summaryLine } 
 const ist = (s: string) => new Date(`${s}+05:30`);
 
 describe('scheduled jobs (spec 8)', () => {
-  it('has the 6 jobs with UTC crons that land on the IST times', () => {
-    expect(JOB_KEYS).toHaveLength(6);
+  it('has the 7 jobs with UTC crons that land on the IST times', () => {
+    expect(JOB_KEYS).toHaveLength(7);
     expect(JOBS.nightly_sync.cron).toBe('30 12 * * *'); // 18:00 IST
     expect(JOBS.health_daily.cron).toBe('30 13 * * *'); // 19:00 IST
     expect(JOBS.weekend_carry.cron).toBe('30 14 * * *'); // 20:00 IST

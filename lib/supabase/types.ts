@@ -255,7 +255,7 @@ export type PlaybookEntryRow = {
 
 export type JobRunRow = {
   id: number;
-  job_key: 'nightly_sync' | 'weekend_carry' | 'health_daily' | 'weekly_backup' | 'monthly_archive' | 'portal_refresh';
+  job_key: 'nightly_sync' | 'weekend_carry' | 'health_daily' | 'weekly_backup' | 'monthly_archive' | 'portal_refresh' | 'hiring_sender_check';
   started_at: string;
   finished_at: string | null;
   ok: boolean | null;
@@ -392,6 +392,7 @@ export type Database = {
       my_profile_id: { Args: Record<string, never>; Returns: string | null };
       is_staff: { Args: Record<string, never>; Returns: boolean };
       is_admin: { Args: Record<string, never>; Returns: boolean };
+      has_hiring_access: { Args: Record<string, never>; Returns: boolean };
       is_lead: { Args: Record<string, never>; Returns: boolean };
       portal_client_id: { Args: Record<string, never>; Returns: string | null };
       my_channel_unreads: { Args: Record<string, never>; Returns: unknown };

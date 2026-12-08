@@ -665,4 +665,85 @@ select pg_temp.expect(
           jsonb_array_elements(x->'links') l where l->>'url' = 'https://example.com/r9-404') = 0,
   'round 9: the 403 link is kept and the 404 link is hidden in the portal snapshot');
 
+
+-- =====================================================================
+-- Round 10: Hiring (internal ATS)
+-- =====================================================================
+select pg_temp.act_as(null);
+create temp table hids as select gen_random_uuid() as opening, gen_random_uuid() as stage, gen_random_uuid() as c1, gen_random_uuid() as c2,
+  gen_random_uuid() as app1, gen_random_uuid() as app2, gen_random_uuid() as iv1;
+grant all on hids to authenticated;
+insert into public.job_openings (id, title, hiring_manager_id) select opening, 'Opening A', '00000000-0000-0000-0000-000000000004' from hids;
+insert into public.opening_stages (id, opening_id, name, kind, sort_order) select stage, opening, 'Applied', 'applied', 1 from hids;
+insert into public.opening_comp (opening_id, salary_min, salary_max) select opening, 500000, 900000 from hids;
+insert into public.candidates (id, full_name, email) select c1, 'Candidate A', 'candidate-a@example.test' from hids;
+insert into public.candidates (id, full_name, email) select c2, 'Candidate B', 'candidate-b@example.test' from hids;
+insert into public.candidate_comp (candidate_id, expected_ctc, current_ctc) select c1, 900000, 700000 from hids;
+insert into public.applications (id, candidate_id, opening_id, stage_id) select app1, c1, opening, stage from hids;
+insert into public.applications (id, candidate_id, opening_id, stage_id) select app2, c2, opening, stage from hids;
+insert into public.interviews (id, application_id, starts_at, ics_uid) select iv1, app1, now() - interval '1 hour', 'uid-r10@test' from hids;
+insert into public.interview_panel (interview_id, user_id) select iv1, u from hids, unnest(array['00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003']::uuid[]) u;
+
+-- Interviewer: only the assigned candidate, and no salary.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.candidates where id in (select c1 from hids)) = 1, 'round 10: an interviewer sees the candidate they are assigned to');
+select pg_temp.expect((select count(*) from public.candidates where id in (select c2 from hids)) = 0, 'round 10: an interviewer does not see an unassigned candidate');
+select pg_temp.expect((select count(*) from public.candidate_comp) = 0, 'round 10: an interviewer cannot read salary rows');
+select pg_temp.expect((select expected_ctc from public.candidates_safe where id = (select c1 from hids)) is null, 'round 10: candidates_safe hides salary from an interviewer');
+select pg_temp.expect(public.has_hiring_access(), 'round 10: an interviewer has hiring access');
+select pg_temp.expect((select count(*) from public.job_openings where id = (select opening from hids)) = 1 and (select count(*) from public.opening_stages where opening_id = (select opening from hids)) = 1, 'round 10: an interviewer sees the title and stages of the opening they interview for');
+select pg_temp.expect((select count(*) from public.opening_comp) = 0, 'round 10: an interviewer cannot see the opening salary band');
+
+-- A member with no hiring role sees nothing.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000005');
+select pg_temp.expect(not public.has_hiring_access(), 'round 10: a member with no hiring role has no Hiring access');
+select pg_temp.expect((select count(*) from public.candidates) = 0 and (select count(*) from public.job_openings) = 0 and (select count(*) from public.applications) = 0, 'round 10: a member with no role sees no hiring data');
+select pg_temp.expect(pg_temp.fails($q$insert into public.candidates (full_name, email) values ('X', 'x@example.test')$q$), 'round 10: a member with no role cannot add a candidate');
+
+-- Hiring manager of the opening sees salary.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000004');
+select pg_temp.expect((select expected_ctc from public.candidates_safe where id = (select c1 from hids)) = 900000, 'round 10: the opening hiring manager sees salary');
+select pg_temp.expect((select count(*) from public.opening_comp) = 1, 'round 10: the opening hiring manager sees the opening salary band');
+select pg_temp.expect((select count(*) from public.candidates where id in (select c1 from hids union select c2 from hids)) = 2, 'round 10: the hiring manager sees every candidate on the opening');
+
+-- Scorecards are blind until the viewer submits their own.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000003');
+insert into public.scorecards (interview_id, interviewer_id, ratings, recommendation, submitted_at)
+select iv1, '00000000-0000-0000-0000-000000000003', '{"role_skills":3}', 'Yes', now() from hids;
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.scorecards where interviewer_id = '00000000-0000-0000-0000-000000000003') = 0, 'round 10: another interviewer scorecard is hidden before I submit mine');
+insert into public.scorecards (interview_id, interviewer_id, ratings, recommendation, submitted_at)
+select iv1, '00000000-0000-0000-0000-000000000002', '{"role_skills":2}', 'No', now() from hids;
+select pg_temp.expect((select count(*) from public.scorecards where interviewer_id = '00000000-0000-0000-0000-000000000003') = 1, 'round 10: other scorecards show after I submit mine');
+select pg_temp.fails($q$update public.scorecards set recommendation = 'Strong yes' where interviewer_id = '00000000-0000-0000-0000-000000000002'$q$);
+select pg_temp.expect((select recommendation from public.scorecards where interviewer_id = '00000000-0000-0000-0000-000000000002') = 'No', 'round 10: a submitted scorecard is locked');
+
+-- Offers: only an Admin approves.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000004');
+insert into public.offer_letters (application_id, fields, status) select app1, '{"ctc":"x"}', 'Pending approval' from hids;
+select pg_temp.expect(pg_temp.fails($q$update public.offer_letters set status = 'Approved'$q$), 'round 10: a hiring manager cannot approve an offer');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+update public.offer_letters set status = 'Approved', approved_by = '00000000-0000-0000-0000-000000000001';
+select pg_temp.expect((select status from public.offer_letters limit 1) = 'Approved', 'round 10: an Admin approves an offer');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect((select count(*) from public.offer_letters) = 0, 'round 10: an interviewer cannot see offers');
+
+-- The hiring sender row and its key.
+select pg_temp.act_as(null);
+insert into public.hiring_sender (id, from_email, domain_status, api_key_enc) values (1, 'hiring@example.test', 'verified', '\x0102')
+  on conflict (id) do update set from_email = excluded.from_email, domain_status = excluded.domain_status, api_key_enc = excluded.api_key_enc;
+select pg_temp.act_as('00000000-0000-0000-0000-000000000004');
+select pg_temp.expect((select count(*) from public.hiring_sender) = 0, 'round 10: a hiring manager cannot read the hiring sender');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((select count(*) from public.hiring_sender) = 1, 'round 10: an Admin reads the hiring sender');
+select pg_temp.expect(pg_temp.fails($q$select api_key_enc from public.hiring_sender$q$), 'round 10: the sender key is not readable even by an Admin session');
+
+-- Retention: anonymise is service-side only.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect(pg_temp.fails($q$select public.hiring_anonymise((select c2 from hids))$q$), 'round 10: a signed-in Admin cannot call the anonymiser');
+select pg_temp.act_as(null);
+select public.hiring_anonymise((select c2 from hids));
+select pg_temp.expect((select full_name = 'Anonymised' and email is null and anonymised_at is not null from public.candidates where id = (select c2 from hids)), 'round 10: anonymising erases personal data and keeps the row');
+select pg_temp.expect(exists (select 1 from public.applications where id = (select app2 from hids)), 'round 10: the application row stays for counts');
+
 rollback;

@@ -13,7 +13,8 @@ export type NavIcon =
   | 'portal'
   | 'rules'
   | 'ops'
-  | 'manage';
+  | 'manage'
+  | 'hiring';
 
 export interface NavItem {
   key: NavIcon;
@@ -25,10 +26,12 @@ export interface NavItem {
   match: string;
   /** Hidden from members and blocked with 403. */
   adminOnly?: boolean;
+  /** Shown to Admins and to people on a hiring team. */
+  hiringOnly?: boolean;
 }
 
 export interface NavSection {
-  title: 'Work' | 'Clients' | 'Team';
+  title: 'Work' | 'Clients' | 'Team' | 'Hiring';
   items: NavItem[];
 }
 
@@ -59,6 +62,10 @@ export const NAV: readonly NavSection[] = [
       { key: 'manage', label: 'Manage', href: '/manage', match: '/manage', adminOnly: true },
     ],
   },
+  {
+    title: 'Hiring',
+    items: [{ key: 'hiring', label: 'Hiring', href: '/hiring', match: '/hiring', hiringOnly: true }],
+  },
 ];
 
 /** Routes only Admins may open. Middleware answers 403 for everyone else. */
@@ -73,9 +80,10 @@ export function isActive(item: NavItem, pathname: string): boolean {
   return pathname === item.match || pathname.startsWith(`${item.match}/`);
 }
 
-export function navFor(user: Actor): NavSection[] {
+/** `hiring` is true for people who are on a hiring team (the database says so: has_hiring_access). Admins always see Hiring. */
+export function navFor(user: Actor, opts: { hiring?: boolean } = {}): NavSection[] {
   const admin = user.role === 'admin';
-  return NAV.map((s) => ({ ...s, items: s.items.filter((i) => admin || !i.adminOnly) }));
+  return NAV.map((s) => ({ ...s, items: s.items.filter((i) => (admin || !i.adminOnly) && (admin || !i.hiringOnly || opts.hiring === true)) })).filter((s) => s.items.length > 0);
 }
 
 /**

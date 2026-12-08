@@ -11,6 +11,7 @@ import { setTrackerStatus } from '@/lib/actions/tracker';
 import { addMemberTask, addWeeklyLink, setAssignment } from '@/lib/actions/weekly';
 import { resolveClient, resolveName, similarity, splitClientTask, type Resolution } from './fuzzy';
 import type { ToolCall } from './intent';
+import { runHiringTool } from './hiringTools';
 
 /**
  * Runs one Pilot tool for the signed-in user (spec 7). Reads use the user's
@@ -154,6 +155,15 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
   const today = todayIst();
 
   switch (call.name) {
+    case 'hiring_pipeline':
+    case 'candidate_lookup':
+    case 'interviews_today':
+    case 'pending_scorecards':
+    case 'hiring_funnel':
+    case 'draft_email':
+    case 'summarise_candidate':
+      return runHiringTool(user, call);
+
     case 'get_counts': {
       const what = (a.what ?? 'clients').toLowerCase();
       if (what.startsWith('task')) {

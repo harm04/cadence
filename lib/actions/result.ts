@@ -56,6 +56,7 @@ export function fromZodError(error: z.ZodError): ActionResult<never> {
 /** Turns thrown errors into a safe message. Authority errors keep their exact wording. */
 export function fromUnknownError(err: unknown): ActionResult<never> {
   if (err instanceof AuthorityError) return fail(err.message);
+  if (err instanceof Error && (err as { userFacing?: boolean }).userFacing) return fail(err.message);
   console.error(err);
   return fail('Something went wrong. Nothing was changed. Please try again.');
 }

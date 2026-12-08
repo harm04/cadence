@@ -55,6 +55,11 @@ export interface AdminChangeResource {
   activeAdminCount: number;
 }
 
+/** What the user is on an opening (from opening_team and the interview panel). */
+export interface HiringResource {
+  role: 'hiring_manager' | 'coordinator' | 'interviewer' | null;
+}
+
 /** Every action and the resource it needs (undefined = no resource). */
 export interface ActionResources {
   'today.view': undefined;
@@ -99,6 +104,12 @@ export interface ActionResources {
   'team.managePasswords': undefined;
   'settings.manageKeys': undefined;
   'pilot.use': undefined;
+  'hiring.view': HiringResource;
+  'hiring.manage': undefined;
+  'hiring.move': HiringResource;
+  'hiring.email': HiringResource;
+  'hiring.score': HiringResource;
+  'hiring.offer.approve': undefined;
 }
 
 export type Action = keyof ActionResources;
@@ -154,6 +165,8 @@ const ADMIN_ONLY: ReadonlySet<Action> = new Set<Action>([
   'team.setLead',
   'team.managePasswords',
   'settings.manageKeys',
+  'hiring.manage',
+  'hiring.offer.approve',
 ]);
 
 /** Actions every active staff member may take. */
@@ -191,6 +204,19 @@ export function can<A extends Action>(user: Actor | null | undefined, action: A,
     }
     case 'reports.delete':
       return admin || user.isLead;
+    case 'hiring.view': {
+      const r = resource as HiringResource;
+      return admin || r.role !== null;
+    }
+    case 'hiring.move':
+    case 'hiring.email': {
+      const r = resource as HiringResource;
+      return admin || r.role === 'hiring_manager' || r.role === 'coordinator';
+    }
+    case 'hiring.score': {
+      const r = resource as HiringResource;
+      return admin || r.role !== null;
+    }
     case 'weekly.viewAll':
       return admin || user.isLead;
     case 'weekly.view': {

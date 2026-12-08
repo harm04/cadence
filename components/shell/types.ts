@@ -15,6 +15,8 @@ export interface ShellUser {
   assignedClientIds: string[];
   /** Team chat chime on new messages (users_profile.chat_sound). */
   chatSound: boolean;
+  /** Admin, or on a hiring team. Controls the Hiring sidebar item. */
+  hiringAccess: boolean;
 }
 
 export interface ShellCounts {

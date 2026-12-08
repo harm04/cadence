@@ -19,6 +19,13 @@ export const TOOL_NAMES = [
   'unassign_client',
   'add_evidence_link',
   'add_member_task',
+  'hiring_pipeline',
+  'candidate_lookup',
+  'interviews_today',
+  'pending_scorecards',
+  'hiring_funnel',
+  'draft_email',
+  'summarise_candidate',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -38,6 +45,9 @@ export function parseIntent(raw: string): ToolCall | null {
 
   const sv = /^(?:which|what|list|show)(?: me)?(?: all)?(?: the)? clients?(?: (?:have|has|with|on|using|get|use))\s+(.+)$/i.exec(text) ?? /^clients? (?:with|on|using)\s+(.+)$/i.exec(text);
   if (sv && findService(sv[1] ?? '')) return { name: 'list_clients_by_service', args: { service: sv[1] ?? '' } };
+
+  const hp = parseHiringIntent(text);
+  if (hp) return hp;
 
   let m = /^(?:please )?(?:mark|set)\s+(.+?)\s+(?:as\s+|to\s+)?(done|due|na|n\/a|clear)\.?$/i.exec(text);
   if (m) return { name: 'set_tracker_status', args: { target: m[1], status: normStatus(m[2] ?? '') } };
@@ -85,6 +95,23 @@ export function parseIntent(raw: string): ToolCall | null {
   if (/\brisk\b|\bat-risk\b/.test(t)) return { name: 'get_at_risk_clients', args: {} };
   if (/\breports?\b/.test(t) && /\b(no|missing|not uploaded|without)\b/.test(t)) return { name: 'get_missing_reports', args: {} };
   if (STATUS.test(t) && /^(mark|set)\b/.test(t)) return null;
+  return null;
+}
+
+/** Hiring questions. Pilot only reads and drafts here: no sending, moving or offers. */
+function parseHiringIntent(text: string): ToolCall | null {
+  let m = /^(?:show|what(?:['’]?s| is)?|give me)?\s*(?:the )?(?:hiring )?pipeline(?: (?:for|of))?\s*(.*)$/i.exec(text);
+  if (m && /pipeline/i.test(text) && /hiring|candidate|opening|for\s/i.test(text)) return { name: 'hiring_pipeline', args: { opening: (m[1] ?? '').trim() || undefined } };
+  m = /^(?:find|look ?up|search for)\s+(?:the )?candidate\s+(.+)$/i.exec(text) ?? /^who is candidate\s+(.+)$/i.exec(text);
+  if (m) return { name: 'candidate_lookup', args: { query: m[1] } };
+  if (/^(?:what(?:['’]?s| is| are)?\s+)?(?:my |the )?interviews?(?: scheduled)? today$/i.test(text) || /^who(?: do i| am i)? interview(?:ing)? today$/i.test(text)) return { name: 'interviews_today', args: {} };
+  if (/^(?:which|what|show|list)?\s*(?:are )?(?:my )?(?:pending|waiting|outstanding|overdue) scorecards?$/i.test(text) || /^scorecards? (?:i owe|waiting|pending)$/i.test(text)) return { name: 'pending_scorecards', args: {} };
+  m = /^(?:show |what is |what's )?(?:the )?hiring funnel(?: (?:for|of))?\s*(.*)$/i.exec(text);
+  if (m) return { name: 'hiring_funnel', args: { opening: (m[1] ?? '').trim() || undefined } };
+  m = /^draft (?:an? )?(.+?) email (?:to|for)\s+(.+)$/i.exec(text);
+  if (m) return { name: 'draft_email', args: { template: m[1], candidates: m[2] } };
+  m = /^summari[sz]e candidate\s+(.+)$/i.exec(text);
+  if (m) return { name: 'summarise_candidate', args: { candidate: m[1] } };
   return null;
 }
 
@@ -162,6 +189,13 @@ export const PILOT_TOOLS = [
     { title: 'Task name', member: 'Whose table ("me" for mine)', client: 'Client name (optional)', due: 'Deadline YYYY-MM-DD (optional)' },
     ['title'],
   ),
+  tool('hiring_pipeline', 'Hiring: how many active candidates are in each stage, for one opening or all open openings you can see.', { opening: 'Opening title (optional)' }),
+  tool('candidate_lookup', 'Hiring: find a candidate by name or email and show their openings and stages.', { query: 'Name or email' }, ['query']),
+  tool('interviews_today', 'Hiring: interviews scheduled today that you can see.', {}),
+  tool('pending_scorecards', 'Hiring: interviews you were on that still need your scorecard.', {}),
+  tool('hiring_funnel', 'Hiring: stage counts and conversion for one opening.', { opening: 'Opening title', range: 'Days, default 90' }, ['opening']),
+  tool('draft_email', 'Hiring: open the email composer pre-filled with a template and candidates. It never sends; the user reviews and sends.', { template: 'interview invite, rejection, assignment, offer or reschedule', candidates: 'Candidate names or emails, comma separated' }, ['template', 'candidates']),
+  tool('summarise_candidate', 'Hiring: a plain factual summary of one candidate record. Never scores or ranks.', { candidate: 'Name or email' }, ['candidate']),
 ];
 
 function tool(name: ToolName, description: string, props: Record<string, string>, required: string[] = []) {
@@ -187,7 +221,7 @@ export function inventsNumbers(answer: string, question: string, alsoAllowed?: R
 
 /** What Pilot can answer without an AI key. Lists capabilities only: no example names or numbers. */
 export const PILOT_HELP =
-  'I can answer from Cadence data: how many clients, tasks, phases or team members there are, how one client is doing, what is due today for you or a team member, overdue tasks, broken proof links, clients at risk and missing reports. I can also make changes you are allowed to make, such as setting a Tracker status, assigning a client to a team member, adding a proof link or adding a task to a weekly table.';
+  'I can answer from Cadence data: how many clients, tasks, phases or team members there are, how one client is doing, what is due today for you or a team member, overdue tasks, broken proof links, clients at risk and missing reports. I can also make changes you are allowed to make, such as setting a Tracker status, assigning a client to a team member, adding a proof link or adding a task to a weekly table. For Hiring I can show a pipeline, find a candidate, list today\'s interviews and the scorecards you owe, show a funnel, summarise a candidate record and open an email draft for you to review. I never send hiring email, move candidates or make offers.';
 
 export const PILOT_NOT_CONFIGURED =
   'Pilot AI is not configured, so I can only answer the questions I know. An Admin can add a Groq or Gemini key in Manage > Team.';

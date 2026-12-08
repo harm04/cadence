@@ -51,7 +51,7 @@ do $$
 declare
   j record;
   v_names text[] := array['cadence_nightly_sync', 'cadence_weekend_carry', 'cadence_health_daily',
-                          'cadence_weekly_backup', 'cadence_monthly_archive', 'cadence_portal_refresh'];
+                          'cadence_weekly_backup', 'cadence_monthly_archive', 'cadence_portal_refresh', 'cadence_hiring_sender_check'];
 begin
   for j in select jobname from cron.job where jobname like 'cadence\_%' and not (jobname = any (v_names)) loop
     perform cron.unschedule(j.jobname);
@@ -63,7 +63,8 @@ begin
       ('cadence_health_daily',    '30 13 * * *',    'health_daily'),     -- 19:00 IST daily
       ('cadence_weekly_backup',   '30 21 * * 6',    'weekly_backup'),    -- Sunday 03:00 IST
       ('cadence_monthly_archive', '30 22 28-31 * *', 'monthly_archive'), -- 04:00 IST; fires on the 29th to the 1st, route runs only when IST day is the 1st
-      ('cadence_portal_refresh',  '*/5 * * * *',    'portal_refresh')    -- every 5 minutes
+      ('cadence_portal_refresh',  '*/5 * * * *',    'portal_refresh'),   -- every 5 minutes
+      ('cadence_hiring_sender_check', '*/30 * * * *', 'hiring_sender_check') -- every 30 minutes
     ) as t (name, schedule, job)
   loop
     if exists (select 1 from cron.job where jobname = j.name) then

@@ -12,11 +12,12 @@ export const dynamic = 'force-dynamic';
 export default async function StaffLayout({ children }: { children: ReactNode }) {
   const supabase = await createClient();
   // The session check and the shell counts run together (RLS guards the counts).
-  const [user, clients, tasks, unread] = await Promise.all([
+  const [user, clients, tasks, unread, hiring] = await Promise.all([
     requireStaff(),
     supabase.from('clients').select('id', { count: 'exact', head: true }).is('archived_at', null),
     supabase.from('tasks_master').select('id', { count: 'exact', head: true }).is('archived_at', null),
     supabase.rpc('my_unread_count'),
+    supabase.rpc('has_hiring_access'),
   ]);
 
   const shellUser: ShellUser = {
@@ -31,6 +32,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
     canEditWeeklyLinks: user.canEditWeeklyLinks,
     assignedClientIds: [...user.assignedClientIds],
     chatSound: user.chatSound,
+    hiringAccess: user.role === 'admin' || hiring.data === true,
   };
 
   return (

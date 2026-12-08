@@ -3,7 +3,7 @@
  * route applies, and the next run for the Ops page. Pure, so unit tested.
  */
 
-export const JOB_KEYS = ['nightly_sync', 'weekend_carry', 'health_daily', 'weekly_backup', 'monthly_archive', 'portal_refresh'] as const;
+export const JOB_KEYS = ['nightly_sync', 'weekend_carry', 'health_daily', 'weekly_backup', 'monthly_archive', 'portal_refresh', 'hiring_sender_check'] as const;
 export type JobKey = (typeof JOB_KEYS)[number];
 
 export const JOBS: Record<JobKey, { label: string; what: string; when: string; cron: string }> = {
@@ -43,6 +43,12 @@ export const JOBS: Record<JobKey, { label: string; what: string; when: string; c
     when: 'Every 5 minutes',
     cron: '*/5 * * * *',
   },
+  hiring_sender_check: {
+    label: 'Hiring mail',
+    what: 'Rechecks a pending hiring sender domain, sends queued hiring emails that are due and anonymises candidates past retention',
+    when: 'Every 30 minutes',
+    cron: '*/30 * * * *',
+  },
 };
 
 const IST_MS = 330 * 60_000;
@@ -71,13 +77,14 @@ export function shouldRun(job: JobKey, now: Date): boolean {
 
 /** Next scheduled run after `now`. */
 export function nextRun(job: JobKey, now: Date): Date {
-  if (job === 'portal_refresh') {
+  if (job === 'portal_refresh' || job === 'hiring_sender_check') {
+    const step = job === 'portal_refresh' ? 5 : 30;
     const next = new Date(now.getTime());
     next.setUTCSeconds(0, 0);
-    next.setUTCMinutes(next.getUTCMinutes() - (next.getUTCMinutes() % 5) + 5);
+    next.setUTCMinutes(next.getUTCMinutes() - (next.getUTCMinutes() % step) + step);
     return next;
   }
-  const at: Record<Exclude<JobKey, 'portal_refresh'>, [number, number]> = {
+  const at: Record<Exclude<JobKey, 'portal_refresh' | 'hiring_sender_check'>, [number, number]> = {
     nightly_sync: [18, 0],
     weekend_carry: [20, 0],
     health_daily: [19, 0],

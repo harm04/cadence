@@ -24,6 +24,8 @@ Team
 - Old /settings links go to Manage > Team.
 Client portal link
 - Clients sign in at the app address followed by /p with their portal email, then a 6-digit code sent by email. In Manage > Clients, the Copy portal link icon (a link symbol) beside a client's portal email copies that link with the email prefilled. It is disabled until a portal email is added. Client portal shows the link too.
+Hiring
+- Hiring (/hiring, Admins and people on a hiring team only): openings with a pipeline board, candidates, interviews, scorecards, offers and analytics. Admins also see Import (CSV or Google Sheet) and Hiring settings (/hiring/settings): the hiring sender must be verified there before any hiring email can go out. Interviewers see only the candidates assigned to them and cannot see salary. Pilot can show a pipeline, find a candidate, list today's interviews and the scorecards you owe, and open an email draft for you to review; it never sends hiring email, moves candidates or makes offers.
 Roles
 - Admin can change anything and sees Today and Manage. A Team Member works on their own weekly table and tasks they own. A Lead approves other people's finished tasks before they count as Done, except tasks owned only by Admins.
 The top bar has the search box and the Pilot button. It no longer has a LIVE or Connecting indicator; pages update by themselves.
@@ -67,6 +69,7 @@ export const WALKTHROUGH = `Here is how Cadence is laid out. Everything is in th
 - Rules & blockers: how the tracker works, checklists and what is blocked.
 - Ops & playbook: automatic jobs, their health and what to do when something breaks.
 - Manage: clients, the master task list and the team, plus AI keys (Admin only).
+- Hiring: openings, candidates, interviews, scorecards and offers (Admins and hiring teams only).
 Ask me about live data, such as which tasks are overdue or how a client is doing.`;
 
 /** Numbers that appear in the guide ("Day 5", "Days 31-40", "PXL-030", "360", "6-digit"). A how-to answer may repeat them. */

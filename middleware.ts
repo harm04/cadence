@@ -13,7 +13,7 @@ import { LAST_CLIENT_COOKIE } from '@/lib/lastClient';
  * Pages and Server Actions check again on the server; this is the first gate.
  */
 
-const PUBLIC_PATHS = ['/sign-in', '/p/sign-in', '/forbidden'];
+const PUBLIC_PATHS = ['/sign-in', '/p/sign-in', '/forbidden', '/offer'];
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true;

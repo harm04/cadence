@@ -20,7 +20,7 @@ export function Sidebar({ counts }: { counts: ShellCounts }) {
   const pathname = usePathname();
   const { user, actor } = useShell();
   const admin = user.role === 'admin';
-  const sections = navFor(actor);
+  const sections = navFor(actor, { hiring: user.hiringAccess });
   const navRef = useRef<HTMLElement>(null);
 
   return (

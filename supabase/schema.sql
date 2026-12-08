@@ -1489,7 +1489,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         'id', e.id, 'status', e.status, 'start', e.start_date, 'due', e.due_date,
         'task', t.title, 'phase', t.phase_name, 'updated', e.updated_at,
         'doneOn', case when e.status = 'Done'
-                       then coalesce((e.done_at at time zone 'Asia/Kolkata')::date, least(e.due_date, p_today)) end,
+                       then coalesce((e.done_at at time zone 'Asia/Kolkata')::date,
+                                     (select (min(l0.created_at) at time zone 'Asia/Kolkata')::date
+                                        from public.evidence_links l0
+                                       where l0.tracker_entry_id = e.id and not public.link_is_broken(l0.http_status)),
+                                     least(e.due_date, p_today)) end,
         'links', coalesce((
           select jsonb_agg(jsonb_build_object('url', l.url, 'code', l.http_status, 'added', l.created_at) order by l.created_at)
           from public.evidence_links l

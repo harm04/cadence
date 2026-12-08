@@ -513,3 +513,8 @@ revoke execute on function public.job_weekend_carry(date, date) from authenticat
 -- function checks is_admin() itself (security definer).
 grant execute on function public.admin_set_password_display(uuid, text, text) to authenticated;
 
+-- Round 10: the hiring sender key column stays unreadable after the blanket grants above.
+revoke select on public.hiring_sender from authenticated;
+grant select (id, from_email, from_name, reply_to, provider, resend_domain_id, domain_status, dns_records, verified_at, last_test_at,
+              last_test_ok, pending_since, updated_by, updated_at) on public.hiring_sender to authenticated;
+revoke execute on function public.hiring_anonymise_due(date), public.hiring_anonymise(uuid) from authenticated, anon, public;

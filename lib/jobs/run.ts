@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { addBusinessDays, formatDay, todayIst } from '@/lib/domain/dates';
 import { checkLink, UnsafeUrlError } from '@/lib/tracker/linkCheck';
 import { istParts, shouldRun, type JobKey } from '@/lib/ops/schedule';
+import { hiringTick } from '@/lib/hiring/jobs';
 import { postSlack, sendEmail } from './notify';
 
 /**
@@ -210,6 +211,10 @@ const BODIES: Record<JobKey, (admin: Admin, now: Date) => Promise<Summary>> = {
       ownTasks: own?.length ?? 0,
       file: `backups/archive/${month}/weekly.json`,
     };
+  },
+
+  async hiring_sender_check(_admin, now) {
+    return hiringTick(now);
   },
 
   async portal_refresh(admin, now) {

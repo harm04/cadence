@@ -2,6 +2,7 @@ import {
   Activity,
   Calendar,
   Cog,
+  Briefcase,
   File,
   Globe,
   Link as LinkIcon,
@@ -26,6 +27,7 @@ const ICONS: Record<NavIconKey, LucideIcon> = {
   rules: List,
   ops: Activity,
   manage: Cog,
+  hiring: Briefcase,
 };
 
 export function NavIcon({ name }: { name: NavIconKey }) {

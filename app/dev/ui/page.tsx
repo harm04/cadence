@@ -29,6 +29,7 @@ export default async function DevUiPage({ searchParams }: { searchParams: Promis
         canEditWeeklyLinks: false,
         assignedClientIds: [],
         chatSound: true,
+        hiringAccess: false,
       }
     : {
         id: 'preview-admin',
@@ -42,6 +43,7 @@ export default async function DevUiPage({ searchParams }: { searchParams: Promis
         canEditWeeklyLinks: true,
         assignedClientIds: [],
         chatSound: true,
+        hiringAccess: true,
       };
   return (
     <AppShell user={user} counts={{ clients: 29, tasks: 309, unread: 3 }} todayLabel="29 Nov 2026">

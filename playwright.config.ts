@@ -24,5 +24,11 @@ export default defineConfig({
   },
   ...(process.env.E2E_BASE_URL
     ? {}
-    : { webServer: { command: 'npm run start', url: `${baseURL}/api/health`, reuseExistingServer: true, timeout: 120_000 } }),
+    : {
+        webServer: [
+          // A fake Resend, so the Hiring tests never send real email.
+          { command: 'node e2e/mock-resend.mjs', url: 'http://127.0.0.1:4010/__log', reuseExistingServer: true, timeout: 30_000 },
+          { command: 'npm run start', url: `${baseURL}/api/health`, reuseExistingServer: true, timeout: 120_000, env: { RESEND_API_URL: 'http://127.0.0.1:4010' } },
+        ],
+      }),
 });

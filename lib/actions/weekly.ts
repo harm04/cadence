@@ -288,3 +288,25 @@ export async function setAssignment(input: z.input<typeof assignInput>): Promise
     return fromUnknownError(err);
   }
 }
+
+const moveInput = z.object({ clientId: uuid, fromId: uuid, toId: uuid });
+
+/** Moves a client from one member's weekly table to another's in one step (Admin only). */
+export async function reassignClient(input: z.input<typeof moveInput>): Promise<ActionResult<undefined>> {
+  try {
+    const parsed = moveInput.safeParse(input);
+    if (!parsed.success) return fromZodError(parsed.error);
+    const user = await requireStaffAction();
+    assertCan(user, 'clients.assign');
+    const supabase = await createClient();
+    const { error } = await supabase.rpc('reassign_client', {
+      p_client_id: parsed.data.clientId,
+      p_from: parsed.data.fromId,
+      p_to: parsed.data.toId,
+    });
+    if (error) return /not assigned|different member/i.test(error.message) ? fail(error.message) : dbError(error);
+    return ok(undefined);
+  } catch (err) {
+    return fromUnknownError(err);
+  }
+}

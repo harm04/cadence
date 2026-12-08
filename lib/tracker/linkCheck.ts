@@ -12,7 +12,8 @@ import { isIP } from 'node:net';
  */
 const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 3;
-const USER_AGENT = 'CadenceLinkCheck/1.0';
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
 export class UnsafeUrlError extends Error {}
 
@@ -65,12 +66,17 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   return url;
 }
 
-async function request(url: URL, method: 'HEAD' | 'GET'): Promise<Response> {
+async function request(url: URL, method: 'HEAD' | 'GET', range = false): Promise<Response> {
   return fetch(url, {
     method,
     redirect: 'manual',
     signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { 'user-agent': USER_AGENT, accept: 'text/html,*/*' },
+    headers: {
+      'user-agent': USER_AGENT,
+      accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'accept-language': 'en-US,en;q=0.9',
+      ...(range ? { range: 'bytes=0-0' } : {}),
+    },
     cache: 'no-store',
   });
 }
@@ -81,9 +87,10 @@ export async function checkLink(raw: string): Promise<number> {
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       let res = await request(url, 'HEAD');
-      // Many sites refuse HEAD; ask again with GET before reporting an error.
-      if (res.status === 405 || res.status === 403 || res.status === 501) {
-        res = await request(url, 'GET');
+      // Many sites refuse HEAD or bots; ask again with a one byte GET before giving up.
+      // 404 and 410 are final (the page is gone).
+      if ((res.status >= 400 && res.status !== 404 && res.status !== 410) || res.status >= 500) {
+        res = await request(url, 'GET', true);
         await res.body?.cancel();
       }
       last = res.status;

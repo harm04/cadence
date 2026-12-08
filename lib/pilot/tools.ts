@@ -1,3 +1,6 @@
+import { formatTasksToday, type TasksOnDay } from '@/lib/pilot/tasksToday';
+import { weeklyTabLabel, weeklyTabSlug } from '@/components/shell/types';
+import { linkState } from '@/lib/tracker/linkState';
 import { CLIENT_SERVICES, findService } from '@/lib/clients/services';
 import 'server-only';
 import { can, pilotDenial } from '@/lib/auth/permissions';
@@ -32,6 +35,7 @@ interface Person {
   id: string;
   name: string;
   short: string;
+  weeklyTab: string;
 }
 interface Task {
   id: string;
@@ -50,8 +54,8 @@ async function clients(sb: ServerSupabase, withArchived = false): Promise<Client
   return (data ?? []).map((c) => ({ id: c.id, code: c.client_code, name: c.name, archived: c.archived_at != null }));
 }
 async function people(sb: ServerSupabase): Promise<Person[]> {
-  const { data } = await sb.from('team_public').select('id, name, short_name, is_active').eq('is_active', true).order('sort_order');
-  return (data ?? []).map((p) => ({ id: p.id, name: p.name, short: p.short_name }));
+  const { data } = await sb.from('team_public').select('id, name, short_name, weekly_tab, is_active').eq('is_active', true).order('sort_order');
+  return (data ?? []).map((p) => ({ id: p.id, name: p.name, short: p.short_name, weeklyTab: weeklyTabLabel({ short_name: p.short_name, weekly_tab: p.weekly_tab }) }));
 }
 async function tasks(sb: ServerSupabase): Promise<Task[]> {
   const { data } = await sb
@@ -184,6 +188,36 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       };
     }
 
+    case 'get_todays_tasks': {
+      const who = (a.member ?? 'me').trim() || 'me';
+      const pp = await people(sb);
+      const day = todayIst();
+      if (/^(everyone|everybody|team|all|the team)$/i.test(who)) {
+        if (user.role !== 'admin') return { ok: false, changed: false, text: pilotDenial(request) };
+        const lines: string[] = [];
+        for (const m of pp) {
+          const { data } = await sb.rpc('tasks_on_day', { p_user_id: m.id, p_day: day });
+          if (!data) continue;
+          const r = data as unknown as TasksOnDay;
+          lines.push(`${m.name}: ${r.dueTodayCount ?? r.dueToday.length} due today, ${r.inProgressCount ?? r.inProgress.length} in progress, ${r.overdueCount} overdue`);
+        }
+        return { ok: true, changed: false, text: `Team tasks today (${formatDay(day)})\n${lines.join('\n')}`, links: [{ label: 'Open Today', href: '/today' }] };
+      }
+      const p = pickPerson(pp, who, user);
+      if (p.kind === 'none') return none('team member', who);
+      if (p.kind === 'many') return many('team member', p.options, (x) => x.name);
+      if (!can(user, 'weekly.view', { memberIds: [p.item.id] })) return { ok: false, changed: false, text: pilotDenial(request) };
+      const { data, error } = await sb.rpc('tasks_on_day', { p_user_id: p.item.id, p_day: day });
+      if (error || !data) return { ok: false, changed: false, text: 'I could not read the tasks just now. Try again.' };
+      const f = formatTasksToday(data as unknown as TasksOnDay, p.item.name, day);
+      return {
+        ok: true,
+        changed: false,
+        text: f.text,
+        links: [...f.links, { label: 'Open weekly table', href: `/weekly/${weeklyTabSlug(p.item.weeklyTab)}` }],
+      };
+    }
+
     case 'list_clients_by_service': {
       const svc = findService(a.service ?? '');
       if (!svc) return { ok: false, changed: false, text: `Services are: ${CLIENT_SERVICES.join(', ')}. Which one?` };
@@ -281,10 +315,12 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
       const { data, error } = await sb
         .from('evidence_links')
         .select('url, http_status, tracker_entries(clients(client_code, name), tasks_master(title)), member_tasks(title, clients(name))')
-        .not('http_status', 'is', null)
-        .or('http_status.lt.200,http_status.gt.299')
+        .in('http_status', [404, 410])
         .order('last_checked_at', { ascending: false })
         .limit(50);
+      const { data: checked } = await sb.from('evidence_links').select('http_status').not('http_status', 'is', null).limit(5000);
+      const unver = (checked ?? []).filter((r) => linkState(r.http_status) === 'unverified').length;
+      const unverLine = unver ? ` ${unver} ${unver === 1 ? 'link' : 'links'} could not be verified from here (the site did not allow Cadence to check).` : '';
       if (error) return { ok: false, changed: false, text: 'I could not read the proof links just now. Try again.' };
       type Row = {
         url: string;
@@ -293,17 +329,17 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
         member_tasks: { title: string; clients: { name: string } | null } | null;
       };
       const rows = (data ?? []) as unknown as Row[];
-      if (!rows.length) return { ok: true, changed: false, text: 'No broken proof links. Every checked link returned HTTP 200.' };
+      if (!rows.length) return { ok: true, changed: false, text: `No broken proof links.${unverLine}` };
       const lines = rows.slice(0, LIST).map((r) => {
         const where = r.tracker_entries
           ? `${r.tracker_entries.clients?.name ?? 'Client'} · ${r.tracker_entries.tasks_master?.title ?? 'Task'}`
           : `${r.member_tasks?.clients?.name ?? 'Weekly task'} · ${r.member_tasks?.title ?? ''}`;
-        return `${where} · HTTP ${r.http_status} · ${r.url}`;
+        return `${where} · gone (${r.http_status}) · ${r.url}`;
       });
       return {
         ok: true,
         changed: false,
-        text: `${rows.length} proof ${rows.length === 1 ? 'link is' : 'links are'} not loading.\n${lines.join('\n')}${rows.length > LIST ? `\nand ${rows.length - LIST} more.` : ''}`,
+        text: `${rows.length} proof ${rows.length === 1 ? 'link is' : 'links are'} not loading.\n${lines.join('\n')}${rows.length > LIST ? `\nand ${rows.length - LIST} more.` : ''}${unverLine ? `\n${unverLine.trim()}` : ''}`,
       };
     }
 
@@ -315,8 +351,7 @@ export async function runTool(user: StaffUser, call: ToolCall, request: string):
         sb
           .from('evidence_links')
           .select('tracker_entries!inner(client_id)')
-          .not('http_status', 'is', null)
-          .or('http_status.lt.200,http_status.gt.299')
+          .in('http_status', [404, 410])
           .limit(5000),
       ]);
       const od = new Map<string, number>();

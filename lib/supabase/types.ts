@@ -402,6 +402,9 @@ export type Database = {
       admin_set_password_display: { Args: { p_user_id: string; p_password: string; p_key: string }; Returns: undefined };
       admin_reveal_password: { Args: { p_user_id: string; p_key: string; p_reason?: 'reveal' | 'copy' }; Returns: string | null };
       reorder_rows: { Args: { p_kind: 'clients' | 'tasks' | 'team'; p_ids: string[] }; Returns: number };
+      set_task_client_visible: { Args: { p_task_id: string; p_value: boolean }; Returns: undefined };
+      reassign_client: { Args: { p_client_id: string; p_from: string; p_to: string }; Returns: undefined };
+      tasks_on_day: { Args: { p_user_id: string; p_day: string }; Returns: Json };
       set_task_owners: { Args: { p_task_id: string; p_label: string }; Returns: undefined };
       auth_user_id_by_email: { Args: { p_email: string }; Returns: string | null };
       portal_snapshot: { Args: { p_client_id: string; p_today: string }; Returns: unknown };

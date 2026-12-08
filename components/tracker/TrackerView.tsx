@@ -6,6 +6,8 @@ import { StatusChip } from '@/components/ui/StatusChip';
 import { useToast } from '@/components/ui/Toast';
 import { useShell } from '@/components/shell/ShellContext';
 import { loadTrackerGrid, setCellStatus } from '@/lib/actions/tracker';
+import { useFreshOnShow } from '@/lib/hooks/useFreshOnShow';
+import { gridSignature, shouldApplyFetched } from '@/lib/tracker/fresh';
 import type { ActionResult } from '@/lib/actions/result';
 import { DetailCache } from '@/lib/tracker/fetchDetail';
 import { rememberClient } from '@/lib/lastClient';
@@ -157,6 +159,19 @@ export function TrackerView({ initial, team, initialCell, initialFilters }: Trac
   const cache = useRef(new DetailCache());
   const cellSeq = useRef(new Map<string, number>());
   const inflight = useRef(new Map<string, number>());
+  const mutationEpoch = useRef(0);
+  const latestGrid = useRef<Grid | null>(null);
+  latestGrid.current = grid;
+  // Fresh on return (back/forward, tab shown): refetch, then apply only if nothing local changed meanwhile.
+  useFreshOnShow(async () => {
+    const startEpoch = mutationEpoch.current;
+    const res = await loadTrackerGrid();
+    if (!res.ok) return;
+    const next = buildGrid(res.data);
+    const open = [...inflight.current.values()].reduce((n, v) => n + v, 0);
+    if (!shouldApplyFetched({ startEpoch, epoch: mutationEpoch.current, inflight: open, currentSig: latestGrid.current ? gridSignature(latestGrid.current) : '', nextSig: gridSignature(next) })) return;
+    setGrid(next);
+  });
   const seqOf = (clientId: string, taskId: string) => cellSeq.current.get(DetailCache.key(clientId, taskId)) ?? 0;
 
   const fetchDetail = useCallback(
@@ -186,6 +201,7 @@ export function TrackerView({ initial, team, initialCell, initialFilters }: Trac
       const k = DetailCache.key(clientId, taskId);
       const seq = (cellSeq.current.get(k) ?? 0) + 1;
       cellSeq.current.set(k, seq);
+      mutationEpoch.current += 1;
       cache.current.drop(clientId, taskId);
       inflight.current.set(k, (inflight.current.get(k) ?? 0) + 1);
       let res: ActionResult<EntryDetail>;

@@ -1,3 +1,4 @@
+import { linkState } from '@/lib/tracker/linkState';
 /**
  * Weekly client message (spec 3.7 and 7). Pure: the four checks and the
  * deterministic template, plus a guard that only accepts an AI draft when it
@@ -49,9 +50,10 @@ export function runChecks(f: WeeklyFacts): WeeklyChecks {
   const visible = f.done.filter((t) => t.clientVisible);
   const tasks = [...new Set(visible.map((t) => t.title))];
   const links = f.done.flatMap((t) => t.links);
-  const goodLinks = links.filter((l) => l.http !== null && l.http >= 200 && l.http < 300).length;
+  // Good = ok or unverified (the site only refused our server). Left out only when really gone.
+  const goodLinks = links.filter((l) => linkState(l.http) === 'ok' || linkState(l.http) === 'unverified').length;
   const uncheckedLinks = links.filter((l) => l.http === null).length;
-  const badLinks = links.length - goodLinks - uncheckedLinks;
+  const badLinks = links.filter((l) => linkState(l.http) === 'broken').length;
   const appr = f.done.filter(approved).length;
   const internal = f.done.length - visible.length;
   const n = f.done.length;

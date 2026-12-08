@@ -173,3 +173,40 @@ describe('portal sign-in limits', () => {
     expect(sessionExpired(null, now)).toBe(false);
   });
 });
+
+describe('round 9: portal shows finished work and unverified links', () => {
+  const s: PortalSnapshot = {
+    ...snap,
+    entries: [
+      entry(20, {
+        task: 'Article Submission',
+        due: '2026-11-30',
+        doneOn: '2026-11-28',
+        links: [
+          { url: 'https://medium.com/a', code: 403, added: '2026-11-28T11:00:00Z' },
+          { url: 'https://example.com/ok', code: 200, added: '2026-11-28T11:01:00Z' },
+          { url: 'https://example.com/b', code: null, added: '2026-11-28T11:02:00Z' },
+          { url: 'https://example.com/c', code: 200, added: '2026-11-28T11:03:00Z' },
+        ],
+      }),
+    ],
+  };
+  const m = buildPortalModel(s, '2026-11-29', new Date('2026-11-29T12:30:00Z'));
+  it('lists a Done cell due tomorrow, dated by when it was finished', () => {
+    expect(m.workLog).toHaveLength(1);
+    expect(m.workLog[0]?.dateIso).toBe('2026-11-28');
+  });
+  it('Live Links keeps the 403 link', () => {
+    expect(m.liveLinks.map((l) => l.url)).toContain('https://medium.com/a');
+  });
+  it('Work Log proof lists up to 3 links and a +N more control', () => {
+    const html = renderPortal(m, { signedInAs: 'owner@barcode.test', reportHref: (id) => `/p/report/${id}`, signOutAction: '/p/sign-out', autoRefresh: false });
+    expect(html).toContain('medium.com');
+    expect(html).toContain('+1 more');
+    expect(html).toContain('data-goto="live-links"');
+  });
+  it('an old Done cell without doneOn falls back to its due date', () => {
+    const m2 = buildPortalModel({ ...s, entries: [entry(21, { due: '2026-11-20' })] }, '2026-11-29');
+    expect(m2.workLog[0]?.dateIso).toBe('2026-11-20');
+  });
+});

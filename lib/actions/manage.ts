@@ -1,4 +1,5 @@
 'use server';
+import { autoAssignees } from '@/lib/clients/autoAssign';
 
 import { z } from 'zod';
 import { assertCan, AuthorityError } from '@/lib/auth/permissions';
@@ -151,11 +152,10 @@ export async function insertClient(input: z.input<typeof clientInsertInput>): Pr
     assertCan(user, 'clients.edit');
     const supabase = await createClient();
     const { afterId, name } = parsed.data;
-    const [clash, sort, last, admins] = await Promise.all([
+    const [clash, sort, last] = await Promise.all([
       clientNameClash(supabase, name, null),
       sortBelow(supabase, 'clients', afterId),
       supabase.from('clients').select('client_code').order('client_code', { ascending: false }).limit(1).maybeSingle(),
-      supabase.from('team_public').select('id').eq('role', 'admin').eq('is_active', true),
     ]);
     if (clash) return fail(clash, { name: clash });
     if (sort === null) return fail('That row was removed. Reload the page.');
@@ -174,10 +174,9 @@ export async function insertClient(input: z.input<typeof clientInsertInput>): Pr
       .select(CLIENT_COLUMNS)
       .single();
     if (error) return dbError(error);
-    // Admins see every client (spec 13): assign the new client to every active Admin.
-    if (admins.data?.length) {
-      await supabase.from('client_assignments').insert(admins.data.map((a) => ({ client_id: data.id, user_id: a.id })));
-    }
+    // Round 9: no automatic assignment. Admins see every client by role; the team is set by hand.
+    const auto = autoAssignees('new-client', []);
+    if (auto.length) await supabase.from('client_assignments').insert(auto.map((u) => ({ client_id: data.id, user_id: u })));
     return ok(toManageClient(data));
   } catch (err) {
     return fromUnknownError(err);
@@ -257,6 +256,13 @@ export async function updateTaskField(input: z.input<typeof taskField>): Promise
       const { data } = await supabase.from('tasks_master').select(TASK_COLUMNS).eq('id', id).maybeSingle();
       return data ? ok(toManageTask(data)) : fail('That task was removed.');
     }
+    if (d.field === 'client_visible') {
+      // One statement: the task flag and every existing cell of that task move together.
+      const { error } = await supabase.rpc('set_task_client_visible', { p_task_id: id, p_value: d.value });
+      if (error) return dbError(error);
+      const { data } = await supabase.from('tasks_master').select(TASK_COLUMNS).eq('id', id).maybeSingle();
+      return data ? ok(toManageTask(data)) : fail('That task was removed.');
+    }
     let patch: Partial<TaskMasterRow>;
     if (d.field === 'phase_seq') {
       const { data: phase } = await supabase
@@ -285,7 +291,7 @@ export async function updateTaskField(input: z.input<typeof taskField>): Promise
         if (!whenMatches(t.when_rule, start, end)) patch.when_rule = defaultWhen(start, end);
       }
     } else {
-      patch = { [d.field]: d.value };
+      patch = { [d.field]: d.value } as Partial<TaskMasterRow>;
     }
     const { data, error } = await supabase.from('tasks_master').update(patch).eq('id', id).select(TASK_COLUMNS).maybeSingle();
     if (error) return dbError(error);
@@ -499,13 +505,11 @@ export async function updateMemberField(input: z.input<typeof memberField>): Pro
         .update({ role: d.value ? 'admin' : 'member' })
         .eq('id', d.id);
       if (error) return dbError(error);
+      // Round 9: promoting someone to Admin assigns no clients (Admins see every client by role).
       if (d.value) {
-        // A new Admin sees every client.
         const { data: clients } = await supabase.from('clients').select('id');
-        await supabase.from('client_assignments').upsert(
-          (clients ?? []).map((c) => ({ client_id: c.id, user_id: d.id })),
-          { onConflict: 'client_id,user_id', ignoreDuplicates: true },
-        );
+        const auto = autoAssignees('promoted-admin', []);
+        if (auto.length) await supabase.from('client_assignments').upsert((clients ?? []).flatMap((c) => auto.map((u) => ({ client_id: c.id, user_id: u }))), { onConflict: 'client_id,user_id', ignoreDuplicates: true });
       }
       return memberRow(supabase, d.id);
     }

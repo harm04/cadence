@@ -175,8 +175,11 @@ describe('task drawer helpers', () => {
 
   it('labels HTTP results', () => {
     expect(httpLabel(200)).toBe('200');
-    expect(httpLabel(null)).toBe('Not checked');
-    expect(httpLabel(0)).toBe('No reply');
+    expect(httpLabel(null)).toBe('Checking');
+    expect(httpLabel(0)).toBe('Not verified');
+    expect(httpLabel(403)).toBe('Not verified');
+    expect(httpLabel(404)).toBe('Broken (404)');
+    expect(linkIsOk(403)).toBe(false);
     expect(linkIsOk(204)).toBe(true);
     expect(linkIsOk(404)).toBe(false);
   });

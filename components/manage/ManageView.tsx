@@ -31,7 +31,7 @@ import {
   updateTaskField,
   type IntegrationSummary,
 } from '@/lib/actions/manage';
-import { setAssignment } from '@/lib/actions/weekly';
+import { setAssignment, reassignClient } from '@/lib/actions/weekly';
 import { copyText } from '@/lib/clipboard';
 import { todayIst } from '@/lib/domain/dates';
 import { portalLink } from '@/lib/portal/link';
@@ -325,6 +325,35 @@ export function ManageView(props: ManageViewProps) {
     }
     if (on) toast(`${c} assigned to ${who}`);
     else toast(`${c} removed from ${who}`, { action: { label: 'Undo', onClick: () => void toggleAssign(userId, clientId, true) }, duration: 8000 });
+  }
+
+  /** Other clients that use the same portal email (one email can open only one portal). */
+  function sharedEmail(c: ManageClient): string {
+    const e = c.portalEmail.trim().toLowerCase();
+    if (!e) return '';
+    return clients
+      .filter((x) => x.id !== c.id && x.portalEmail.trim().toLowerCase() === e)
+      .map((x) => x.code)
+      .join(', ');
+  }
+
+  async function moveClient(clientId: string, fromId: string, toId: string) {
+    const swap = (as: typeof assignments, a: string, b: string) => [
+      ...as.filter((x) => !(x.clientId === clientId && (x.userId === a || x.userId === b))),
+      { clientId, userId: b },
+    ];
+    setAssignments((as) => swap(as, fromId, toId));
+    const from = team.find((m) => m.id === fromId)?.name ?? 'Member';
+    const to = team.find((m) => m.id === toId)?.name ?? 'Member';
+    const c = clients.find((x) => x.id === clientId)?.name ?? 'Client';
+    const res = await reassignClient({ clientId, fromId, toId });
+    if (!res.ok) {
+      setAssignments((as) => [...as.filter((x) => !(x.clientId === clientId && x.userId === toId)), { clientId, userId: fromId }]);
+      toast(res.error, { tone: 'error', duration: 6000 });
+      return;
+    }
+    toast(`${c} moved from ${from} to ${to}`, { action: { label: 'Undo', onClick: () => void moveClient(clientId, toId, fromId) }, duration: 8000 });
+    refreshSoon();
   }
 
   // ---------------------------------------------------------------- tasks
@@ -677,6 +706,11 @@ export function ManageView(props: ManageViewProps) {
                               </button>
                             </span>
                           </div>
+                          {sharedEmail(c) ? (
+                            <div className="err" role="status" data-testid="shared-email">
+                              Also used by {sharedEmail(c)}. Each client needs its own portal email.
+                            </div>
+                          ) : null}
                         </td>
                         <td>
                           <ServicesPicker value={c.services} label={c.name} onChange={(next) => setServices(c, next)} />
@@ -694,6 +728,21 @@ export function ManageView(props: ManageViewProps) {
                                 >
                                   <X size={11} aria-hidden="true" />
                                 </button>
+                                {free.length ? (
+                                  <select
+                                    className="amove"
+                                    value=""
+                                    aria-label={`Move ${c.name} from ${m.name} to`}
+                                    onChange={(e) => e.target.value && void moveClient(c.id, m.id, e.target.value)}
+                                  >
+                                    <option value="">Move to</option>
+                                    {free.map((f) => (
+                                      <option key={f.id} value={f.id}>
+                                        {f.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : null}
                               </span>
                             ))}
                             {free.length ? (

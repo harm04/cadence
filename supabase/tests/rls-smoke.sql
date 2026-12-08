@@ -583,4 +583,86 @@ end $$;
 update public.clients set services = array['Meta Ads','Website'] where client_code = 'PXL-024';
 select pg_temp.expect((select services from public.clients where client_code = 'PXL-024') = array['Meta Ads','Website'], 'round 8b: an allowed list is saved');
 
+-- Round 9: link state, task visibility, reassigning a client, today's tasks, portal snapshot.
+select pg_temp.act_as(null);
+select pg_temp.expect(
+  public.link_is_broken(404) and public.link_is_broken(410) and not public.link_is_broken(403)
+  and not public.link_is_broken(0) and not public.link_is_broken(null) and not public.link_is_broken(200),
+  'round 9: only 404 and 410 are broken links');
+
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001'); -- Admin
+select public.set_task_client_visible((select offpage_task from ids), false);
+select pg_temp.expect(
+  (select count(*) from public.tracker_entries where task_id = (select offpage_task from ids) and client_visible) = 0
+  and not (select client_visible from public.tasks_master where id = (select offpage_task from ids)),
+  'round 9: hiding a task hides every existing cell');
+select public.set_task_client_visible((select offpage_task from ids), true);
+select pg_temp.expect(
+  (select count(*) from public.tracker_entries where task_id = (select offpage_task from ids) and not client_visible) = 0,
+  'round 9: showing a task shows every existing cell');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006'); -- Member 5
+do $$ begin
+  perform public.set_task_client_visible((select offpage_task from ids), false);
+  raise exception 'FAILED: member changed task visibility';
+exception when insufficient_privilege then raise notice 'ok  round 9: member cannot change task visibility';
+end $$;
+
+-- reassign: Member 5 -> Member 1 for client A
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select public.reassign_client((select client_a from ids), '00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002');
+select pg_temp.expect(
+  not exists (select 1 from public.client_assignments where client_id = (select client_a from ids) and user_id = '00000000-0000-0000-0000-000000000006')
+  and exists (select 1 from public.client_assignments where client_id = (select client_a from ids) and user_id = '00000000-0000-0000-0000-000000000002'),
+  'round 9: reassign moves the assignment');
+select pg_temp.expect(
+  (select count(*) from jsonb_array_elements(public.weekly_table(array['00000000-0000-0000-0000-000000000006']::uuid[], public.today_ist())->'entries') x where x->>'clientCode' = 'PXL-024') = 0,
+  'round 9: the client leaves the first member weekly table');
+do $$ begin
+  perform public.reassign_client((select client_a from ids), '00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002');
+  raise exception 'FAILED: second reassign did not fail';
+exception when invalid_parameter_value then raise notice 'ok  round 9: moving twice fails cleanly';
+end $$;
+do $$ begin
+  perform public.reassign_client((select client_a from ids), '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002');
+  raise exception 'FAILED: same member accepted';
+exception when invalid_parameter_value then raise notice 'ok  round 9: moving to the same member fails';
+end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-000000000006');
+do $$ begin
+  perform public.reassign_client((select client_a from ids), '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000006');
+  raise exception 'FAILED: member reassigned a client';
+exception when insufficient_privilege or invalid_parameter_value then raise notice 'ok  round 9: a member cannot reassign';
+end $$;
+
+-- Today's tasks: numbers come from the function, and a non-staff caller is refused.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect(
+  (public.tasks_on_day('00000000-0000-0000-0000-000000000002', public.today_ist())) ?& array['dueToday','inProgress','overdueCount','own','inProgressCount','dueTodayCount'],
+  'round 9: tasks_on_day returns the agreed shape');
+select pg_temp.act_as(null);
+do $$ begin
+  perform public.tasks_on_day('00000000-0000-0000-0000-000000000002', current_date);
+  raise exception 'FAILED: anon read tasks';
+exception when insufficient_privilege then raise notice 'ok  round 9: anon cannot read tasks_on_day';
+end $$;
+
+-- Portal snapshot: Done is shown even when due in the future; only 404 and 410 links are hidden.
+select pg_temp.act_as(null);
+update public.tracker_entries set status = 'Done', client_visible = true, due_date = public.today_ist() + 3, start_date = public.today_ist() - 5
+ where client_id = (select client_a from ids) and task_id = (select offpage_task from ids);
+insert into public.evidence_links (tracker_entry_id, url, http_status, added_by)
+select e.id, u.url, u.code, '00000000-0000-0000-0000-000000000001'
+  from public.tracker_entries e, (values ('https://example.com/r9-403', 403), ('https://example.com/r9-404', 404), ('https://example.com/r9-ok', 200)) u(url, code)
+ where e.client_id = (select client_a from ids) and e.task_id = (select offpage_task from ids);
+select pg_temp.expect(
+  exists (select 1 from jsonb_array_elements(public.portal_snapshot((select client_a from ids), public.today_ist())->'entries') x
+           where x->>'status' = 'Done' and (x->>'due')::date > public.today_ist() and x->>'doneOn' is not null),
+  'round 9: a Done cell due in the future is in the portal snapshot with a doneOn date');
+select pg_temp.expect(
+  (select count(*) from jsonb_array_elements(public.portal_snapshot((select client_a from ids), public.today_ist())->'entries') x,
+          jsonb_array_elements(x->'links') l where l->>'url' = 'https://example.com/r9-403') = 1
+  and (select count(*) from jsonb_array_elements(public.portal_snapshot((select client_a from ids), public.today_ist())->'entries') x,
+          jsonb_array_elements(x->'links') l where l->>'url' = 'https://example.com/r9-404') = 0,
+  'round 9: the 403 link is kept and the 404 link is hidden in the portal snapshot');
+
 rollback;

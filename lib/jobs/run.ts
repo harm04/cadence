@@ -1,3 +1,4 @@
+import { linkState } from '@/lib/tracker/linkState';
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { addBusinessDays, formatDay, todayIst } from '@/lib/domain/dates';
@@ -82,6 +83,7 @@ const BODIES: Record<JobKey, (admin: Admin, now: Date) => Promise<Summary>> = {
     const list = links ?? [];
     let okCount = 0;
     const broken: { url: string; code: number }[] = [];
+    let unverified = 0;
     const queue = [...list];
     const worker = async () => {
       for (let item = queue.shift(); item; item = queue.shift()) {
@@ -92,27 +94,29 @@ const BODIES: Record<JobKey, (admin: Admin, now: Date) => Promise<Summary>> = {
           code = err instanceof UnsafeUrlError ? 0 : 0;
         }
         await admin.from('evidence_links').update({ http_status: code, last_checked_at: new Date().toISOString() }).eq('id', item.id);
-        if (code >= 200 && code < 300) okCount += 1;
-        else broken.push({ url: item.url, code });
+        const st = linkState(code);
+        if (st === 'broken') broken.push({ url: item.url, code });
+        else if (st === 'ok') okCount += 1;
+        else unverified += 1;
       }
     };
     await Promise.all(Array.from({ length: 8 }, worker));
     const text = broken.length
-      ? `Cadence link health: ${okCount} of ${list.length} proof links load. ${broken.length} need a look:\n${broken
+      ? `Cadence link health: ${okCount} of ${list.length} proof links load. ${broken.length} are gone and need a look${unverified ? ` (${unverified} more could not be verified from here)` : ''}:\n${broken
           .slice(0, 15)
           .map((b) => `HTTP ${b.code || 'no answer'} · ${b.url}`)
           .join('\n')}`
-      : `Cadence link health: all ${list.length} proof links load.`;
+      : `Cadence link health: no broken proof links${unverified ? `; ${unverified} could not be verified from here` : ''}.`;
     const { data: admins } = await admin.from('users_profile').select('work_email').eq('role', 'admin').eq('is_active', true);
     const [slack, email] = await Promise.all([
       postSlack(text),
       sendEmail(
         (admins ?? []).map((a) => a.work_email).filter((e): e is string => Boolean(e)),
-        `Cadence link health: ${broken.length} not loading`,
+        `Cadence link health: ${broken.length} broken`,
         text,
       ),
     ]);
-    return { checked: list.length, ok: okCount, broken: broken.length, slack, email };
+    return { checked: list.length, ok: okCount, unverified, broken: broken.length, slack, email };
   },
 
   async weekly_backup(admin, now) {

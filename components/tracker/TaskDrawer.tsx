@@ -26,7 +26,8 @@ import type { ActionResult } from '@/lib/actions/result';
 import { can, type TrackerEntryResource } from '@/lib/auth/permissions';
 import { formatDay, formatTimeIst } from '@/lib/domain/dates';
 import { STATUS_OPTIONS, statusClass } from '@/lib/status';
-import { describeActivity, httpLabel, linkIsOk, type EntryDetail } from '@/lib/tracker/detail';
+import { describeActivity, type EntryDetail } from '@/lib/tracker/detail';
+import { linkChip } from '@/lib/tracker/linkState';
 import { weeklyTableLabel, type CellStatus } from '@/lib/tracker/model';
 import type { DetailPatch, MutateCell } from './TrackerView';
 
@@ -357,20 +358,20 @@ export function TaskDrawer({ open, detail, loading, error, onClose, onMutate }: 
       <div className="dsec">Evidence links · {links.length}</div>
       <div className="evl">
         {links.map((l) => {
-          const ok = linkIsOk(l.httpStatus);
-          const unknown = l.httpStatus === null;
+          const chip = linkChip(l.httpStatus);
+          const cls = chip.state === 'broken' ? 'bad' : chip.state === 'ok' ? '' : 'unk';
           const canRemove = can(actor, 'evidence.remove', { addedBy: l.addedBy, target: { kind: 'trackerEntry', ...resource } });
           return (
             <div key={l.id} className="evc">
-              <span className={cx('d', !ok && (unknown ? 'unk' : 'bad'))} aria-hidden="true" />
+              <span className={cx('d', cls)} aria-hidden="true" />
               <a className="u" href={l.url} target="_blank" rel="noopener noreferrer nofollow" title={l.url}>
                 {l.url}
               </a>
               <span
-                className={cx('code', !ok && (unknown ? 'unk' : 'bad'))}
-                title={l.lastCheckedAt ? `Checked ${stamp(l.lastCheckedAt)}` : 'Not checked yet'}
+                className={cx('code', cls)}
+                title={chip.hint ?? (l.lastCheckedAt ? `Checked ${stamp(l.lastCheckedAt)}` : 'Not checked yet')}
               >
-                {httpLabel(l.httpStatus)}
+                {chip.text}
               </span>
               {canRemove ? (
                 <button

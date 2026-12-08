@@ -167,7 +167,7 @@ export function buildPortalModel(s: PortalSnapshot, today: string, now: Date = n
     .sort((a, b) => a.start.localeCompare(b.start));
 
   const thisMonth = done.filter((d) => d.dateIso >= monthStart);
-  const count = (svc: Service) => thisMonth.filter((d) => d.service === svc).length;
+  const count = (svc: Service) => thisMonth.filter((d) => d.service === svc).reduce((n, d) => n + Math.max(d.links.length, 1), 0);
 
   const weekRows = done.filter((d) => d.dateIso >= weekStart && d.dateIso <= weekEnd);
   const liveLinks: LinkRow[] = done.flatMap((d) =>
@@ -234,11 +234,11 @@ export function buildPortalModel(s: PortalSnapshot, today: string, now: Date = n
     lastUpdated: formatInTimeZone(last, IST, 'd MMM yyyy, h:mm a'),
     kpis: [
       { label: 'Live links', value: thisMonth.reduce((n, d) => n + d.links.length, 0), hint: 'Public pages with proof' },
-      { label: 'GBP updates', value: count('Google Business Profile'), hint: 'Google Business Profile tasks done' },
-      { label: 'Articles', value: count('Articles'), hint: 'Article tasks done' },
-      { label: 'Image posts', value: count('Image posts'), hint: 'Image tasks done' },
-      { label: 'Bookmarks', value: count('Bookmarks'), hint: 'Bookmarking tasks done' },
-      { label: 'Listings', value: count('Listings'), hint: 'Listing tasks done' },
+      { label: 'GBP updates', value: count('Google Business Profile'), hint: 'Google Business Profile updates published' },
+      { label: 'Articles', value: count('Articles'), hint: 'Articles published' },
+      { label: 'Image posts', value: count('Image posts'), hint: 'Image posts published' },
+      { label: 'Bookmarks', value: count('Bookmarks'), hint: 'Bookmarks submitted' },
+      { label: 'Listings', value: count('Listings'), hint: 'Listings created' },
     ],
     workingNow: inProgress.slice(0, 4).map((e) => ({ service: serviceOf(e.task, e.phase), task: e.task })),
     week: {

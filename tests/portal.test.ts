@@ -66,6 +66,24 @@ describe('portal model', () => {
     expect(m.monthTitle).toBe('November 2026');
   });
 
+  it('counts each proof link on a Done entry, and still counts 1 when there are none', () => {
+    const proof = (i: number) => ({ url: `https://www.pinterest.com/pin/${i}`, code: 200, added: '2026-11-25T11:00:00Z' });
+    const counted = buildPortalModel(
+      {
+        ...snap,
+        entries: [
+          entry(30, { task: 'Image Submission', due: '2026-11-25', links: [proof(1), proof(2), proof(3)] }),
+          entry(31, { task: 'GBP Posts', due: '2026-11-26' }),
+        ],
+      },
+      '2026-11-29',
+    );
+    const k = Object.fromEntries(counted.kpis.map((x) => [x.label, x.value]));
+    expect(k['Image posts']).toBe(3);
+    expect(k['GBP updates']).toBe(1);
+    expect(k['Live links']).toBe(3);
+  });
+
   it('builds the week, work log, live links and coming up', () => {
     expect(m.week.label).toBe('23 - 29 Nov 2026');
     expect(m.week.rows.map((r) => r.task)).toEqual(['Image Submission', 'GBP Posts']);

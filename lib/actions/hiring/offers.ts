@@ -8,9 +8,13 @@ import { fail, fromUnknownError, fromZodError, ok, type ActionResult } from '@/l
 import { assertCan } from '@/lib/auth/permissions';
 import { getServerEnv } from '@/lib/env.server';
 import { HiringError } from '@/lib/hiring/errors';
-import { renderTemplate } from '@/lib/hiring/mergeFields';
-import { canTransition, offerFields, renderOffer, type OfferFields } from '@/lib/hiring/offer';
-import { buildPdf } from '@/lib/hiring/pdf';
+import { loadBrand } from '@/lib/hiring/brand';
+import { composeEmail } from '@/lib/hiring/compose';
+import { canTransition, normaliseOfferFields, offerFields, type OfferFields } from '@/lib/hiring/offer';
+import { formatLongDate, formatRupees, offerFileName } from '@/lib/hiring/offerFormat';
+import { buildOfferPdf } from '@/lib/hiring/offerPdf';
+import { loadBrandImage, loadOfferSettings, missingOfferItems } from '@/lib/hiring/offerSettings';
+import { loadSystemTemplate } from '@/lib/hiring/templateStore';
 import { dispatchQueued } from '@/lib/hiring/queue';
 import { mergeValues } from '@/lib/hiring/recipients';
 import { loadSender } from '@/lib/hiring/sender';
@@ -35,12 +39,24 @@ async function loadOffer(c: Ctx, id: string): Promise<{ offer: OfferRow; opening
   return { offer: r, openingId: r.applications.opening_id, candidate: r.applications.candidates, title: r.applications.job_openings.title };
 }
 
-async function letterText(c: Ctx, o: OfferRow, candidateName: string) {
+/** The letter as a PDF for this offer. With `placeholders` a draft still previews when company details are missing. */
+async function buildLetter(c: Ctx, o: OfferRow, candidate: { full_name: string; email: string | null }, opts: { placeholders: boolean }): Promise<{ pdf: Buffer; missing: string[] }> {
   const st = await settings(c.adb);
-  const sender = await loadSender(c.adb);
-  const r = renderOffer(st.offer_template, o.fields, { candidateName, companyName: st.company_name, senderName: sender.from_name || st.company_name });
-  if (r.missing.length) throw new HiringError(`The offer template uses a value that is empty: ${r.missing.join(', ')}.`);
-  return r.text;
+  const os = await loadOfferSettings(c.adb);
+  const parsed = offerFields.safeParse(o.fields);
+  if (!parsed.success) throw new HiringError('This offer was written in the old format. Withdraw it and draft a new version.');
+  const f = parsed.data;
+  const missing = missingOfferItems(os, f);
+  if (!opts.placeholders && missing.length) throw new HiringError(`Finish the Offer letter settings first: ${missing.join(', ')}.`);
+  const pdf = await buildOfferPdf({
+    fields: f,
+    candidate: { name: candidate.full_name, email: candidate.email ?? '' },
+    settings: { companyName: st.company_name, company_email: os.company_email, company_phone: os.company_phone, company_address: os.company_address, company_website: os.company_website, wording: os.wording },
+    logo: await loadBrandImage(c.adb, os.logo_path),
+    signature: await loadBrandImage(c.adb, os.signature_path),
+    placeholders: opts.placeholders,
+  });
+  return { pdf, missing };
 }
 
 const draftInput = z.object({ applicationId: uuid, fields: offerFields });
@@ -71,15 +87,15 @@ export async function draftOffer(raw: z.input<typeof draftInput>): Promise<Actio
   }
 }
 
-/** The letter as text and PDF, for the preview. Nothing is stored. */
-export async function previewOffer(offerId: string): Promise<ActionResult<{ text: string; pdfBase64: string }>> {
+/** The real letter as a PDF, for the preview. Nothing is stored. Missing settings are listed and shown as placeholders. */
+export async function previewOffer(offerId: string): Promise<ActionResult<{ pdfBase64: string; missing: string[] }>> {
   try {
     if (!uuid.safeParse(offerId).success) return fail('Bad request.');
     const c = await ctx();
     const { offer, openingId, candidate } = await loadOffer(c, offerId);
     await gate(c, 'hiring.view', openingId);
-    const text = await letterText(c, offer, candidate.full_name);
-    return ok({ text, pdfBase64: buildPdf(text).toString('base64') });
+    const r = await buildLetter(c, offer, candidate, { placeholders: true });
+    return ok({ pdfBase64: r.pdf.toString('base64'), missing: r.missing });
   } catch (err) {
     return fromUnknownError(err);
   }
@@ -97,9 +113,9 @@ export async function submitOffer(offerId: string): Promise<ActionResult<undefin
   try {
     if (!uuid.safeParse(offerId).success) return fail('Bad request.');
     const c = await ctx();
-    const { offer, openingId } = await loadOffer(c, offerId);
+    const { offer, openingId, candidate } = await loadOffer(c, offerId);
     await gate(c, 'hiring.move', openingId);
-    await letterText(c, offer, 'Candidate');
+    await buildLetter(c, offer, candidate, { placeholders: true });
     const t = await transition(c, offerId, 'Pending approval');
     await logEvent(c, t.offer.application_id, 'offer_submitted', { payload: { version: offer.version } });
     return ok(undefined);
@@ -134,7 +150,7 @@ export async function returnOffer(offerId: string): Promise<ActionResult<undefin
   }
 }
 
-function expiryOf(f: OfferFields): Date {
+function expiryOf(f: Pick<OfferFields, 'expiry_date'>): Date {
   return new Date(`${f.expiry_date}T23:59:59+05:30`);
 }
 
@@ -152,26 +168,25 @@ export async function sendOffer(offerId: string): Promise<ActionResult<{ expires
     assertSenderVerified(sender);
     const expires = expiryOf(offer.fields);
     if (expires.getTime() < Date.now()) return fail('The expiry date has passed. Withdraw and draft a new version.');
-    const text = await letterText(c, offer, candidate.full_name);
-    const pdf = buildPdf(text);
+    // Build first: if the letter cannot be made, nothing is stored, no link is issued, nothing is queued.
+    const { pdf } = await buildLetter(c, offer, candidate, { placeholders: false });
     const path = `${offer.application_id}/${offer.id}-v${offer.version}.pdf`;
     const up = await c.adb.storage.from('hiring-offers').upload(path, pdf, { contentType: 'application/pdf', upsert: true });
     if (up.error) return fail('Could not store the offer PDF. Try again.');
-    const { token, hash } = newOfferToken();
-    await c.adb.from('offer_letters').update({ pdf_path: path, response_token_hash: hash, token_expires_at: expires.toISOString() }).eq('id', offerId).eq('status', 'Approved');
     const st = await settings(c.adb);
-    const { data: tpl } = await c.adb.from('email_templates').select('id, subject, body').eq('kind', 'offer').order('name').limit(1).maybeSingle();
-    if (!tpl) return fail('The offer email template is missing. Add one in Hiring settings.');
+    const tpl = await loadSystemTemplate(c.adb, 'offer');
+    const brand = await loadBrand(c.adb);
+    const { token, hash } = newOfferToken();
     const vals = mergeValues(
       { applicationId: offer.application_id, candidateName: candidate.full_name, email: candidate.email, tags: [], status: 'Active', openingTitle: title, offerLink: `${getServerEnv().APP_URL.replace(/\/$/, '')}/offer/${token}` },
       { companyName: st.company_name, senderName: sender.from_name || st.company_name },
     );
-    const s = renderTemplate(tpl.subject, vals);
-    const b = renderTemplate(tpl.body, vals);
-    if (s.missing.length || b.missing.length) return fail(`The offer email uses a value that is empty: ${[...s.missing, ...b.missing].join(', ')}.`);
+    const mail = composeEmail(tpl, vals, brand);
+    if (!mail.ok) return fail(`The offer email uses a value that is empty: ${mail.missing.join(', ')}.`);
+    await c.adb.from('offer_letters').update({ pdf_path: path, response_token_hash: hash, token_expires_at: expires.toISOString() }).eq('id', offerId).eq('status', 'Approved');
     const { data: row, error } = await c.adb
       .from('email_sends')
-      .insert({ application_id: offer.application_id, template_id: tpl.id, from_email: fromLine(sender), to_email: candidate.email, subject: s.text, body_rendered: b.text, status: 'Queued', sent_by: c.user.id, confirmed_at: new Date().toISOString(), attachments: [{ filename: 'offer-letter.pdf', bucket: 'hiring-offers', path }] })
+      .insert({ application_id: offer.application_id, template_id: tpl.id, from_email: fromLine(sender), to_email: candidate.email, subject: mail.subject, body_rendered: mail.text, body_html: mail.html, status: 'Queued', sent_by: c.user.id, confirmed_at: new Date().toISOString(), attachments: [{ filename: offerFileName(candidate.full_name), bucket: 'hiring-offers', path, content_type: 'application/pdf' }] })
       .select('id')
       .single();
     if (error || !row) return fail('Could not queue the offer email.');
@@ -202,16 +217,30 @@ export async function remindOffer(offerId: string): Promise<ActionResult<undefin
     const { offer, openingId, candidate, title } = await loadOffer(c, offerId);
     await gate(c, 'hiring.email', openingId);
     if (offer.status !== 'Sent' || !candidate.email) return fail('Only a sent offer can be reminded.');
-    assertSenderVerified(await loadSender(c.adb));
+    const sender = await loadSender(c.adb);
+    assertSenderVerified(sender);
+    // The letter goes again: the stored PDF of the sent version, rebuilt first if the file is missing.
+    let path = offer.pdf_path;
+    if (!path || !(await loadBrandImage(c.adb, path))) {
+      const { pdf } = await buildLetter(c, offer, candidate, { placeholders: false });
+      path = `${offer.application_id}/${offer.id}-v${offer.version}.pdf`;
+      const up = await c.adb.storage.from('hiring-offers').upload(path, pdf, { contentType: 'application/pdf', upsert: true });
+      if (up.error) return fail('Could not store the offer PDF. Try again.');
+      await c.adb.from('offer_letters').update({ pdf_path: path }).eq('id', offerId);
+    }
+    const st = await settings(c.adb);
+    const tpl = await loadSystemTemplate(c.adb, 'offer_reminder');
+    const brand = await loadBrand(c.adb);
     // The link is shown once, so a reminder issues a fresh token and replaces the old one.
     const { token, hash } = newOfferToken();
-    await c.adb.from('offer_letters').update({ response_token_hash: hash }).eq('id', offerId).eq('status', 'Sent');
-    const sender = await loadSender(c.adb);
-    const st = await settings(c.adb);
     const link = `${getServerEnv().APP_URL.replace(/\/$/, '')}/offer/${token}`;
+    const vals = mergeValues({ applicationId: offer.application_id, candidateName: candidate.full_name, email: candidate.email, tags: [], status: 'Active', openingTitle: title, offerLink: link }, { companyName: st.company_name, senderName: sender.from_name || st.company_name });
+    const mail = composeEmail(tpl, vals, brand);
+    if (!mail.ok) return fail(`The reminder email uses a value that is empty: ${mail.missing.join(', ')}.`);
+    await c.adb.from('offer_letters').update({ response_token_hash: hash }).eq('id', offerId).eq('status', 'Sent');
     const { data: row } = await c.adb
       .from('email_sends')
-      .insert({ application_id: offer.application_id, from_email: fromLine(sender), to_email: candidate.email, subject: `Reminder: your offer for ${title}`, body_rendered: `Hi,\n\nThis is a reminder about your offer for ${title} at ${st.company_name}. Use this link to accept or decline. It replaces the earlier link.\n\n${link}\n\nRegards,\n${sender.from_name || st.company_name}`, status: 'Queued', sent_by: c.user.id, confirmed_at: new Date().toISOString() })
+      .insert({ application_id: offer.application_id, template_id: tpl.id, from_email: fromLine(sender), to_email: candidate.email, subject: mail.subject, body_rendered: mail.text, body_html: mail.html, status: 'Queued', sent_by: c.user.id, confirmed_at: new Date().toISOString(), attachments: [{ filename: offerFileName(candidate.full_name), bucket: 'hiring-offers', path, content_type: 'application/pdf' }] })
       .select('id')
       .single();
     if (row) await dispatchQueued(c.adb, { ids: [row.id as string] });
@@ -242,17 +271,18 @@ export interface PublicOffer {
   state: 'ok' | 'unknown' | 'expired' | 'used' | 'voided';
   status?: string;
   company?: string;
-  jobTitle?: string;
+  position?: string;
   candidate?: string;
   expiry?: string;
-  text?: string;
+  /** Shown on the page for a live link. */
+  details?: { label: string; value: string }[];
 }
 
 async function byToken(token: string) {
   const adb = hdb(createAdminClient());
   const hash = hashToken(token);
   const { data } = await adb.from('offer_letters').select('id, application_id, status, fields, token_expires_at, response_token_hash, applications(candidates(full_name))').eq('response_token_hash', hash).maybeSingle();
-  return { adb, hash, row: data as unknown as { id: string; application_id: string; status: string; fields: OfferFields; token_expires_at: string | null; response_token_hash: string | null; applications: { candidates: { full_name: string } } } | null };
+  return { adb, hash, row: data as unknown as { id: string; application_id: string; status: string; fields: unknown; token_expires_at: string | null; response_token_hash: string | null; applications: { candidates: { full_name: string } } } | null };
 }
 
 export async function getOfferByToken(token: string): Promise<PublicOffer> {
@@ -261,10 +291,16 @@ export async function getOfferByToken(token: string): Promise<PublicOffer> {
   const state = offerTokenState(row, hash);
   if (!row || state === 'unknown') return { state: 'unknown' };
   const st = await settings(adb);
-  const base = { state, status: row.status, company: st.company_name, jobTitle: row.fields.job_title, candidate: row.applications.candidates.full_name, expiry: row.fields.expiry_date };
+  const f = normaliseOfferFields(row.fields);
+  const base = { state, status: row.status, company: st.company_name, position: f.position, candidate: row.applications.candidates.full_name, expiry: f.expiry_date };
   if (state !== 'ok') return base;
-  const r = renderOffer(st.offer_template, row.fields, { candidateName: row.applications.candidates.full_name, companyName: st.company_name, senderName: st.company_name });
-  return { ...base, text: r.text };
+  const details = [
+    { label: 'Position', value: f.position ?? '' },
+    { label: f.comp_label ?? 'Salary', value: f.comp_amount ? formatRupees(f.comp_amount) : '' },
+    { label: 'Joining date', value: formatLongDate(f.joining_date) },
+    { label: 'Working days and hours', value: f.working_days_hours ?? '' },
+  ].filter((d) => d.value);
+  return { ...base, details };
 }
 
 /** Accept or decline. Works once: the row is updated only while it is still Sent. */

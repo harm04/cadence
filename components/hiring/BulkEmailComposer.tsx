@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Modal } from '@/components/ui';
-import { confirmBulkSend, prepareBulkSend, renderEmail } from '@/lib/actions/hiring/email';
+import { confirmBulkSend, getEmailBrand, prepareBulkSend } from '@/lib/actions/hiring/email';
 import type { Prepared } from '@/lib/actions/hiring/emailCore';
-import { MERGE_FIELDS } from '@/lib/hiring/mergeFields';
+import type { EmailBrand } from '@/lib/hiring/emailHtml';
+import { MERGE_FIELDS, unknownFields } from '@/lib/hiring/mergeFields';
+import { EmailPreview } from './EmailPreview';
 import { RecipientConfirm } from './RecipientConfirm';
 import { SenderBanner, useRun } from './shared';
 
@@ -14,6 +16,9 @@ export interface TemplateOption {
   name: string;
   subject: string;
   body: string;
+  heading?: string | null;
+  button_label?: string | null;
+  button_link?: string | null;
 }
 
 export function BulkEmailComposer({ open, onClose, applicationIds, templates, senderOk, admin, onDone, initialKind }: { initialKind?: string; open: boolean; onClose: () => void; applicationIds: string[]; templates: TemplateOption[]; senderOk: boolean; admin: boolean; onDone: () => void }) {
@@ -24,6 +29,12 @@ export function BulkEmailComposer({ open, onClose, applicationIds, templates, se
   const [body, setBody] = useState(first?.body ?? '');
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [warn, setWarn] = useState<string[]>([]);
+  const [brand, setBrand] = useState<EmailBrand | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    void getEmailBrand().then((r) => r.ok && setBrand(r.data));
+  }, [open]);
+  const picked = templates.find((t) => t.id === tplId);
 
   function pickTemplate(id: string) {
     const t = templates.find((x) => x.id === id);
@@ -35,10 +46,9 @@ export function BulkEmailComposer({ open, onClose, applicationIds, templates, se
   }
 
   async function review() {
-    const chk = await run(() => renderEmail({ subject, body }));
-    if (!chk) return;
-    setWarn([...chk.unknown.map((u) => `Unknown field {{${u}}}`)]);
-    if (chk.unknown.length) return;
+    const unknown = [...new Set([...unknownFields(subject), ...unknownFields(body)])];
+    setWarn(unknown.map((u) => `Unknown field {{${u}}}`));
+    if (unknown.length) return;
     const p = await run(() => prepareBulkSend({ applicationIds, templateId: tplId, subject, body, sendAfterHours: 0 }));
     if (p) setPrepared(p);
   }
@@ -79,6 +89,7 @@ export function BulkEmailComposer({ open, onClose, applicationIds, templates, se
             <textarea className="ta" rows={9} value={body} maxLength={20000} onChange={(e) => setBody(e.target.value)} />
           </label>
           <p className="muted small m-0">Merge fields: {MERGE_FIELDS.map((f) => `{{${f}}}`).join(' ')}</p>
+          {brand ? <EmailPreview template={{ subject, body, heading: picked?.heading ?? null, button_label: picked?.button_label ?? null, button_link: picked?.button_link ?? null }} brand={brand} /> : null}
           {warn.map((w) => (
             <p key={w} className="err m-0" role="alert">
               {w}

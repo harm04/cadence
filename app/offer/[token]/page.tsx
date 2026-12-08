@@ -18,7 +18,7 @@ export default async function OfferPage({ params }: { params: Promise<{ token: s
   return (
     <main style={{ maxWidth: 680, margin: '40px auto', padding: '0 16px' }}>
       {o.state === 'ok' ? (
-        <OfferResponse token={token} company={o.company!} candidate={o.candidate!} jobTitle={o.jobTitle!} expiry={o.expiry!} text={o.text!} />
+        <OfferResponse token={token} company={o.company!} candidate={o.candidate!} position={o.position ?? ''} expiry={o.expiry!} details={o.details ?? []} />
       ) : (
         <div role="status">
           <h1 className="th1">Offer</h1>

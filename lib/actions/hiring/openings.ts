@@ -89,7 +89,7 @@ const stagesInput = z.object({
       z.object({
         id: uuid.optional(),
         name: z.string().trim().min(1, 'Name every stage.').max(60),
-        kind: z.enum(['applied', 'screen', 'interview', 'assignment', 'offer', 'hired', 'rejected']),
+        kind: z.enum(['applied', 'screen', 'interview', 'offer', 'hired', 'rejected']),
         scorecard_template_id: uuid.nullable().optional(),
         sla_days: z.number().int().min(1).max(365).nullable().optional(),
       }),
@@ -114,6 +114,8 @@ export async function setStages(input: z.input<typeof stagesInput>): Promise<Act
       if (keep.has(e.id)) continue;
       const { count } = await c.db.from('applications').select('id', { count: 'exact', head: true }).eq('stage_id', e.id);
       if (count) return fail(`Move the ${count} candidate${count === 1 ? '' : 's'} out of "${e.name}" before removing it.`);
+      const { count: ivs } = await c.adb.from('interviews').select('id', { count: 'exact', head: true }).eq('stage_id', e.id);
+      if (ivs) return fail(`"${e.name}" has ${ivs} interview${ivs === 1 ? '' : 's'} on record, so it cannot be removed. Rename it instead.`);
       await c.db.from('opening_stages').delete().eq('id', e.id);
     }
     // Two passes so renamed or reordered rows never collide on the unique name.

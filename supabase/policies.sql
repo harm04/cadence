@@ -516,5 +516,5 @@ grant execute on function public.admin_set_password_display(uuid, text, text) to
 -- Round 10: the hiring sender key column stays unreadable after the blanket grants above.
 revoke select on public.hiring_sender from authenticated;
 grant select (id, from_email, from_name, reply_to, provider, resend_domain_id, domain_status, dns_records, verified_at, last_test_at,
-              last_test_ok, pending_since, updated_by, updated_at) on public.hiring_sender to authenticated;
+              last_test_ok, pending_since, updated_by, updated_at, smtp_host, smtp_port, smtp_pass_last4) on public.hiring_sender to authenticated;
 revoke execute on function public.hiring_anonymise_due(date), public.hiring_anonymise(uuid) from authenticated, anon, public;

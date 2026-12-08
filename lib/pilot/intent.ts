@@ -194,7 +194,7 @@ export const PILOT_TOOLS = [
   tool('interviews_today', 'Hiring: interviews scheduled today that you can see.', {}),
   tool('pending_scorecards', 'Hiring: interviews you were on that still need your scorecard.', {}),
   tool('hiring_funnel', 'Hiring: stage counts and conversion for one opening.', { opening: 'Opening title', range: 'Days, default 90' }, ['opening']),
-  tool('draft_email', 'Hiring: open the email composer pre-filled with a template and candidates. It never sends; the user reviews and sends.', { template: 'interview invite, rejection, assignment, offer or reschedule', candidates: 'Candidate names or emails, comma separated' }, ['template', 'candidates']),
+  tool('draft_email', 'Hiring: open the email composer pre-filled with a template and candidates. It never sends; the user reviews and sends.', { template: 'interview invite, rejection, offer or reschedule', candidates: 'Candidate names or emails, comma separated' }, ['template', 'candidates']),
   tool('summarise_candidate', 'Hiring: a plain factual summary of one candidate record. Never scores or ranks.', { candidate: 'Name or email' }, ['candidate']),
 ];
 

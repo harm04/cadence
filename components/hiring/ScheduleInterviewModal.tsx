@@ -1,16 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fromZonedTime } from 'date-fns-tz';
 import { Button, Modal } from '@/components/ui';
+import { getEmailBrand } from '@/lib/actions/hiring/email';
 import { rescheduleInterview, scheduleInterview } from '@/lib/actions/hiring/interviews';
-import { renderTemplate } from '@/lib/hiring/mergeFields';
+import type { ComposeTemplate } from '@/lib/hiring/compose';
+import { composeEmail } from '@/lib/hiring/compose';
+import type { EmailBrand } from '@/lib/hiring/emailHtml';
+import { EmailPreview } from './EmailPreview';
 import { SenderBanner, useRun } from './shared';
 
 const ZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Europe/London', 'America/New_York', 'UTC'];
 
 export interface ExistingInterview {
   id: string;
+  stageId: string | null;
   startsAt: string;
   durationMin: number;
   timezone: string;
@@ -23,7 +28,9 @@ export function ScheduleInterviewModal({
   open,
   onClose,
   applicationId,
-  stageId,
+  currentStageId,
+  rounds,
+  takenRoundIds,
   candidateName,
   openingTitle,
   companyName,
@@ -37,12 +44,14 @@ export function ScheduleInterviewModal({
   open: boolean;
   onClose: () => void;
   applicationId: string;
-  stageId: string;
+  currentStageId: string;
+  rounds: { id: string; name: string }[];
+  takenRoundIds: string[];
   candidateName: string;
   openingTitle: string;
   companyName: string;
   people: { id: string; name: string }[];
-  inviteTemplate: { subject: string; body: string } | null;
+  inviteTemplate: ComposeTemplate | null;
   senderOk: boolean;
   admin: boolean;
   existing?: ExistingInterview | null;
@@ -57,19 +66,26 @@ export function ScheduleInterviewModal({
   const [panel, setPanel] = useState<string[]>(existing?.panel ?? []);
   const [send, setSend] = useState(senderOk);
   const [conflicts, setConflicts] = useState<string[]>([]);
+  // default round: the stage the candidate is in if it is a round, else the first round with no interview yet
+  const defaultRound = existing?.stageId ?? (rounds.find((r) => r.id === currentStageId)?.id ?? rounds.find((r) => !takenRoundIds.includes(r.id))?.id ?? rounds[0]?.id ?? '');
+  const [round, setRound] = useState(defaultRound);
+  const roundName = rounds.find((r) => r.id === round)?.name ?? '';
+  const [brand, setBrand] = useState<EmailBrand | null>(null);
+  useEffect(() => {
+    void getEmailBrand().then((r) => r.ok && setBrand(r.data));
+  }, []);
 
   const startsAt = local ? fromZonedTime(local, tz).toISOString() : '';
   const whenText = local ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(new Date(startsAt)) + ` (${tz})` : '';
-  const preview = inviteTemplate && local && where
-    ? (() => {
-        const v = { candidate_first_name: candidateName.split(/\s+/)[0], candidate_name: candidateName, opening_title: openingTitle, interview_datetime: whenText, interview_link: where, company_name: companyName, sender_name: companyName };
-        return { subject: renderTemplate(inviteTemplate.subject, v).text, body: renderTemplate(inviteTemplate.body, v).text };
-      })()
-    : null;
+  const previewMail =
+    inviteTemplate && brand && local && where && roundName
+      ? composeEmail(inviteTemplate, { candidate_first_name: candidateName.split(/\s+/)[0], candidate_name: candidateName, opening_title: openingTitle, interview_round: roundName, interview_datetime: whenText, interview_link: where, company_name: companyName, sender_name: companyName }, brand)
+      : null;
+  const preview = previewMail && previewMail.ok ? previewMail : null;
 
   async function save(force: boolean) {
     const base = { startsAt, durationMin: duration, timezone: tz, mode, locationOrLink: where, panelUserIds: panel, sendInvites: send && senderOk, force };
-    const r = await run(() => (existing ? rescheduleInterview({ ...base, interviewId: existing.id }) : scheduleInterview({ ...base, applicationId, stageId })), undefined);
+    const r = await run(() => (existing ? rescheduleInterview({ ...base, interviewId: existing.id }) : scheduleInterview({ ...base, applicationId, stageId: round })), undefined);
     if (!r) return;
     if (r.conflicts.length && !force) return setConflicts(r.conflicts);
     setConflicts([]);
@@ -81,6 +97,17 @@ export function ScheduleInterviewModal({
     <Modal open={open} onClose={onClose} title={existing ? 'Reschedule interview' : 'Schedule interview'} width={640}>
       <div className="grid gap-3">
         <SenderBanner ready={senderOk} admin={admin} />
+        <label className="fl">
+          Round
+          <select className="inp" aria-label="Round" data-testid="round-select" value={round} disabled={!!existing} onChange={(e) => setRound(e.target.value)}>
+            {rounds.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          {!rounds.length ? <span className="err small">This opening has no interview rounds. Add one in the opening&apos;s stages.</span> : null}
+        </label>
         <div className="hb-grid2">
           <label className="fl">
             Date and time
@@ -125,13 +152,9 @@ export function ScheduleInterviewModal({
           <input type="checkbox" checked={send && senderOk} disabled={!senderOk} onChange={(e) => setSend(e.target.checked)} /> Email the invite with a calendar file to the candidate and the panel
         </label>
         {preview && send && senderOk ? (
-          <div>
+          <div data-testid="invite-preview">
             <div className="small muted">Invite preview</div>
-            <div className="hb-pre" data-testid="invite-preview">
-              <strong>{preview.subject}</strong>
-              {'\n\n'}
-              {preview.body}
-            </div>
+            <EmailPreview html={preview.html} text={preview.text} subject={preview.subject} />
           </div>
         ) : null}
         {conflicts.length ? (
@@ -147,7 +170,7 @@ export function ScheduleInterviewModal({
               {existing ? 'Reschedule anyway' : 'Schedule anyway'}
             </Button>
           ) : (
-            <Button variant="primary" disabled={busy || !local || !where.trim() || !panel.length} onClick={() => void save(false)}>
+            <Button variant="primary" disabled={busy || !local || !where.trim() || !panel.length || !round} onClick={() => void save(false)}>
               {existing ? 'Reschedule' : 'Schedule'}
             </Button>
           )}

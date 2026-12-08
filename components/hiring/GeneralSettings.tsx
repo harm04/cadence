@@ -7,11 +7,9 @@ import { addDepartment, saveHiringSettings } from '@/lib/actions/hiring/settings
 import { useRun } from './shared';
 
 export interface GeneralValues {
-  company_name: string;
   retention_months: number;
   rejection_delay_hours: number;
   offer_validity_days: number;
-  offer_template: string;
 }
 
 export function GeneralSettings({ initial, departments }: { initial: GeneralValues; departments: { id: string; name: string }[] }) {
@@ -36,10 +34,6 @@ export function GeneralSettings({ initial, departments }: { initial: GeneralValu
       >
         <div className="hb-grid2">
           <label className="fl">
-            Company name (used in emails and offers)
-            <input className="inp" value={v.company_name} maxLength={120} onChange={(e) => setV({ ...v, company_name: e.target.value })} />
-          </label>
-          <label className="fl">
             Keep rejected candidates for (months)
             <input className="inp" type="number" min={1} max={120} value={v.retention_months} onChange={num('retention_months', 1)} />
           </label>
@@ -52,11 +46,6 @@ export function GeneralSettings({ initial, departments }: { initial: GeneralValu
             <input className="inp" type="number" min={1} max={60} value={v.offer_validity_days} onChange={num('offer_validity_days', 1)} />
           </label>
         </div>
-        <label className="fl">
-          Offer letter template
-          <textarea className="ta" rows={12} value={v.offer_template} onChange={(e) => setV({ ...v, offer_template: e.target.value })} />
-          <span className="muted small">Fields: {'{{candidate_name}} {{company_name}} {{sender_name}} {{job_title}} {{ctc}} {{joining_date}} {{location}} {{reporting_to}} {{probation}} {{expiry_date}}'}</span>
-        </label>
         <div>
           <Button type="submit" variant="primary" disabled={busy}>
             Save defaults

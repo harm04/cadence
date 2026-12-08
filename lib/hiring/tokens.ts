@@ -32,6 +32,11 @@ export interface ConfirmPayload {
   templateId: string | null;
   subject: string;
   body: string;
+  heading: string | null;
+  buttonLabel: string | null;
+  buttonLink: string | null;
+  /** SHA-256 over every recipient's exact subject, text and HTML. */
+  contentHash: string;
   applicationIds: string[];
   sendAfterHours: number;
   exp: number;
@@ -44,7 +49,7 @@ function secret(): string {
 }
 
 function canonical(p: ConfirmPayload): string {
-  return JSON.stringify([p.userId, p.from, p.replyTo, p.templateId, p.subject, p.body, [...p.applicationIds].sort(), p.sendAfterHours, p.exp]);
+  return JSON.stringify([p.userId, p.from, p.replyTo, p.templateId, p.subject, p.body, p.heading, p.buttonLabel, p.buttonLink, p.contentHash, [...p.applicationIds].sort(), p.sendAfterHours, p.exp]);
 }
 
 export function signConfirm(p: ConfirmPayload): string {

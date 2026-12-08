@@ -2,6 +2,7 @@ export const MERGE_FIELDS = [
   'candidate_first_name',
   'candidate_name',
   'opening_title',
+  'interview_round',
   'interview_datetime',
   'interview_link',
   'company_name',
@@ -9,6 +10,32 @@ export const MERGE_FIELDS = [
   'offer_link',
 ] as const;
 export type MergeField = (typeof MERGE_FIELDS)[number];
+
+/** Plain labels for the chips in the template editor. */
+export const MERGE_LABELS: Record<MergeField, string> = {
+  candidate_first_name: 'Candidate first name',
+  candidate_name: 'Candidate full name',
+  opening_title: 'Opening title',
+  interview_round: 'Interview round',
+  interview_datetime: 'Interview date and time',
+  interview_link: 'Interview link or place',
+  company_name: 'Company name',
+  sender_name: 'Sender name',
+  offer_link: 'Offer link',
+};
+
+/** Clearly fake values for previews. */
+export const SAMPLE_VALUES: Record<MergeField, string> = {
+  candidate_first_name: 'Asha',
+  candidate_name: 'Asha Sample',
+  opening_title: 'Sample Role',
+  interview_round: 'Interview round 1',
+  interview_datetime: 'Monday, 5 January 2026 at 11:00 am (Asia/Kolkata)',
+  interview_link: 'https://example.com/meet/sample',
+  company_name: 'Sample Company',
+  sender_name: 'Sample Recruiter',
+  offer_link: 'https://example.com/offer/sample',
+};
 
 const RE = /\{\{\s*([a-z_]+)\s*\}\}/g;
 

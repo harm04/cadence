@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import { one, q, sql, uid } from './db';
+import { completeOfferSettings } from './hiringHelpers';
 
 /**
  * Round 10: Hiring. Resend is a fake (e2e/mock-resend.mjs, port 4010); the app under test must be started with
@@ -15,6 +16,7 @@ interface Mail {
   subject: string;
   text: string;
   attachments: string[];
+  attachmentDetails: { filename: string; contentType: string | null; bytes: number; startsWith: string }[];
 }
 const log = async () => (await (await fetch(`${MOCK}/__log`)).json()) as { emails: Mail[]; verified: boolean };
 
@@ -82,13 +84,14 @@ test('with no verified sender the bulk email composer cannot send', async ({ as 
 test('settings: set the sender, see DNS records, verify, send a test to myself only', async ({ as }) => {
   const page = await as('admin');
   await page.goto('/hiring/settings');
+  await page.getByLabel('Resend', { exact: true }).check();
   await page.getByLabel('From address').fill(`hiring@mail-${tag}.example.test`);
   await page.getByLabel('From name').fill('Hiring Team');
   await page.getByLabel(/Dedicated Resend key/).fill('re_test_key_abcdef123456');
   await page.getByRole('button', { name: 'Save sender' }).click();
   await expect(page.getByTestId('dns-records')).toBeVisible();
   await expect(page.getByTestId('sender-settings')).toContainText('Pending DNS');
-  await expect(page.getByRole('button', { name: 'Send test to me' })).toBeDisabled();
+  await expect(page.getByTestId('sender-settings').getByRole('button', { name: 'Send test to me' })).toBeDisabled();
   // The stored key is never shown back; only its last four characters are.
   await expect(page.getByTestId('sender-settings')).not.toContainText('re_test_key_abcdef123456');
   expect(one(`select count(*) from hiring_sender where api_key_enc is not null`)).toBe('1');
@@ -96,7 +99,7 @@ test('settings: set the sender, see DNS records, verify, send a test to myself o
   await page.getByRole('button', { name: 'Check DNS now' }).click();
   await expect(page.getByTestId('sender-settings')).toContainText('Verified');
   const before = (await log()).emails.length;
-  await page.getByRole('button', { name: 'Send test to me' }).click();
+  await page.getByTestId('sender-settings').getByRole('button', { name: 'Send test to me' }).click();
   await expect.poll(async () => (await log()).emails.length).toBe(before + 1);
   const mail = (await log()).emails.at(-1)!;
   expect(mail.to).toEqual([await adminEmail()]);
@@ -105,11 +108,11 @@ test('settings: set the sender, see DNS records, verify, send a test to myself o
   await expect(page.getByTestId('sender-banner')).toHaveCount(0);
 });
 
-test('move a candidate to Interview', async ({ as }) => {
+test('move a candidate to Interview round 1', async ({ as }) => {
   const page = await as('admin');
   await page.goto(`/hiring/openings/${openingId}`);
-  await page.getByLabel(`Move ${names.a} to`).selectOption({ label: 'Interview' });
-  await expect.poll(() => one(`select s.name from applications a join opening_stages s on s.id = a.stage_id where a.candidate_id = ${q(cand(names.a))} and a.opening_id = ${q(openingId)}`)).toBe('Interview');
+  await page.getByLabel(`Move ${names.a} to`).selectOption({ label: 'Interview round 1' });
+  await expect.poll(() => one(`select s.name from applications a join opening_stages s on s.id = a.stage_id where a.candidate_id = ${q(cand(names.a))} and a.opening_id = ${q(openingId)}`)).toBe('Interview round 1');
   expect(one(`select count(*) from application_events where kind = 'stage_change' and application_id = (select id from applications where candidate_id = ${q(cand(names.a))})`)).not.toBe('0');
 });
 
@@ -183,15 +186,16 @@ test('bulk reject: preview and confirm, emails held for 24 hours, Undo restores 
 
 test('offer: draft, submit, Admin approves, send, candidate accepts once through the link', async ({ as, browser }) => {
   const page = await as('admin');
+  await completeOfferSettings(page);
   await page.goto(`/hiring/candidates/${cand(names.a)}?tab=offer`);
-  await page.getByLabel('Annual CTC').fill('12 LPA');
+  await page.getByLabel('Amount in rupees').fill('120000');
   await page.getByLabel('Joining date').fill('2031-02-01');
-  await page.getByLabel('Location').fill('Remote');
-  await page.getByLabel('Reporting to').fill('Team Lead');
+  await page.getByLabel('Working days and hours').fill('Monday to Friday, 10:00 am to 6:00 pm');
+  await page.getByLabel('Candidate address').fill('Sample City, Sample State');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeVisible();
-  await page.getByRole('button', { name: 'Preview letter' }).click();
-  await expect(page.getByTestId('offer-preview')).toContainText('Offer of employment');
+  await page.getByRole('button', { name: 'Preview PDF' }).click();
+  await expect(page.getByTestId('offer-pdf-frame')).toBeVisible();
   await page.getByRole('button', { name: 'Submit for approval' }).click();
   await page.getByRole('button', { name: 'Approve offer' }).click();
   const send = page.getByRole('button', { name: 'Send offer' });
@@ -200,7 +204,9 @@ test('offer: draft, submit, Admin approves, send, candidate accepts once through
   await send.click();
   await expect.poll(async () => (await log()).emails.length).toBe(before + 1);
   const mail = (await log()).emails.at(-1)!;
-  expect(mail.attachments).toEqual(['offer-letter.pdf']);
+  expect(mail.attachments).toHaveLength(1);
+  expect(mail.attachments[0]).toMatch(/^Offer-Letter-.*\.pdf$/);
+  expect(mail.attachmentDetails[0]).toMatchObject({ contentType: 'application/pdf', startsWith: '%PDF-' });
   const token = /\/offer\/([A-Za-z0-9_-]+)/.exec(mail.text)?.[1];
   expect(token).toBeTruthy();
   // Only a hash is stored.

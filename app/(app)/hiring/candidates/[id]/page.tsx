@@ -3,6 +3,10 @@ import { requireHiring } from '@/lib/hiring/access';
 import { PageHeader } from '@/components/shell/ShellContext';
 import { CandidateProfile, type ProfileData } from '@/components/hiring/CandidateProfile';
 import type { OfferVersion } from '@/components/hiring/OfferBuilder';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { hdb } from '@/lib/hiring/db';
+import { addDaysIso, todayIst } from '@/lib/hiring/offerFormat';
+import { loadOfferSettings, missingOfferItems } from '@/lib/hiring/offerSettings';
 import { weightedScore, type Criterion } from '@/lib/hiring/scoring';
 
 export const metadata = { title: 'Candidate' };
@@ -27,10 +31,13 @@ export default async function CandidatePage({ params, searchParams }: { params: 
     db.from('offer_letters').select('id, application_id, version, status, fields, sent_at, responded_at, decline_reason').in('application_id', appIds.length ? appIds : none).order('version', { ascending: false }),
     db.from('application_events').select('id, kind, created_at, actor_id, from_stage, to_stage, payload').in('application_id', appIds.length ? appIds : none).order('created_at', { ascending: false }).limit(200),
     db.from('team_public').select('id, name, is_active').order('name'),
-    db.from('email_templates').select('subject, body').eq('kind', 'interview_invite').order('name').limit(1).maybeSingle(),
+    db.from('email_templates').select('subject, body, heading, button_label, button_link').eq('system_key', 'interview_invite').maybeSingle(),
     db.from('hiring_settings').select('company_name, offer_validity_days').eq('id', 1).maybeSingle(),
     db.from('scorecard_templates').select('criteria').order('name'),
   ]);
+  // Offer letter settings are Admin-only rows; only derived defaults and the missing list reach the page.
+  const os = await loadOfferSettings(hdb(createAdminClient()));
+  const today = todayIst();
   const nameOf = new Map(((people ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const roles = (o: string) => {
     const r = ((team ?? []) as { opening_id: string; role: string }[]).filter((t) => t.opening_id === o).map((t) => t.role);
@@ -42,8 +49,9 @@ export default async function CandidatePage({ params, searchParams }: { params: 
   const cardRows = (cards ?? []) as { id: string; interview_id: string; interviewer_id: string; ratings: Record<string, number>; recommendation: string | null; strengths: string | null; concerns: string | null; submitted_at: string | null }[];
   const allCriteria: Criterion[] = ((tmpls ?? []) as { criteria: Criterion[] }[]).flatMap((t) => t.criteria);
   const stageName = new Map<string, string>();
-  const { data: stRows } = await db.from('opening_stages').select('id, name').in('opening_id', openingIds.length ? openingIds : none);
-  for (const s of (stRows ?? []) as { id: string; name: string }[]) stageName.set(s.id, s.name);
+  const { data: stRows } = await db.from('opening_stages').select('id, name, kind, opening_id, sort_order').in('opening_id', openingIds.length ? openingIds : none).order('sort_order');
+  const stageRows = (stRows ?? []) as { id: string; name: string; kind: string; opening_id: string; sort_order: number }[];
+  for (const s of stageRows) stageName.set(s.id, s.name);
 
   const offersBy: Record<string, OfferVersion[]> = {};
   for (const o of (offers ?? []) as unknown as (OfferVersion & { application_id: string })[]) (offersBy[o.application_id] ??= []).push(o);
@@ -55,6 +63,7 @@ export default async function CandidatePage({ params, searchParams }: { params: 
       id: i.id,
       applicationId: i.application_id,
       stageId: i.stage_id,
+      roundName: i.stage_id ? (stageName.get(i.stage_id) ?? null) : null,
       startsAt: i.starts_at,
       durationMin: i.duration_min,
       timezone: i.timezone,
@@ -65,6 +74,7 @@ export default async function CandidatePage({ params, searchParams }: { params: 
       onPanel: i.interview_panel.some((p) => p.user_id === user.id),
       mineSubmitted: cardRows.some((s) => s.interview_id === i.id && s.interviewer_id === user.id && s.submitted_at),
     })),
+    rounds: stageRows.filter((x) => x.kind === 'interview').map((x) => ({ id: x.id, name: x.name, openingId: x.opening_id })),
     scorecards: cardRows.map((s) => ({ id: s.id, interviewId: s.interview_id, interviewer: nameOf.get(s.interviewer_id) ?? 'Interviewer', ratings: s.ratings, recommendation: s.recommendation, strengths: s.strengths, concerns: s.concerns, submittedAt: s.submitted_at, score: weightedScore(s.ratings, allCriteria.filter((k, i, a) => a.findIndex((x) => x.key === k.key) === i)) })),
     emails: ((emails ?? []) as { id: string; subject: string; to_email: string; status: string; created_at: string; send_after: string | null }[]).map((e) => ({ id: e.id, subject: e.subject, to: e.to_email, status: e.status, at: e.created_at, sendAfter: e.send_after })),
     notes: ((notes ?? []) as { id: string; body: string; visibility: string; author_id: string; created_at: string }[]).map((n) => ({ id: n.id, body: n.body, visibility: n.visibility, author: nameOf.get(n.author_id) ?? 'Team member', at: n.created_at })),
@@ -80,6 +90,8 @@ export default async function CandidatePage({ params, searchParams }: { params: 
     inviteTemplate: tpl ?? null,
     companyName: st?.company_name ?? 'Our company',
     validityDays: st?.offer_validity_days ?? 7,
+    offerDefaults: { comp_label: os.default_comp_label, working_days_hours: os.default_working_days_hours ?? '', probation_months: os.default_probation_months, notice_days: os.default_notice_days, acceptance_days: os.default_acceptance_days, signatory_name: os.signatory_name ?? '', signatory_title: os.signatory_title ?? '', today, expiry: addDaysIso(today, st?.offer_validity_days ?? 7) },
+    offerMissing: missingOfferItems(os),
     senderOk,
     admin,
     canSeeComp: admin || appRows.some((a) => roles(a.opening_id) === 'hiring_manager'),

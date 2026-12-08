@@ -1,7 +1,7 @@
 export interface PipeStage {
   id: string;
   name: string;
-  kind: 'applied' | 'screen' | 'interview' | 'assignment' | 'offer' | 'hired' | 'rejected';
+  kind: 'applied' | 'screen' | 'interview' | 'offer' | 'hired' | 'rejected';
   sla_days: number | null;
 }
 export interface PipeApp {

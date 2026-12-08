@@ -9,7 +9,7 @@ import { cancelInterview, markInterview } from '@/lib/actions/hiring/interviews'
 import { prepareOnboarding, type OnboardingPrefill } from '@/lib/actions/hiring/handoff';
 import { getScorecardForm } from '@/lib/actions/hiring/scorecards';
 import type { Criterion } from '@/lib/hiring/scoring';
-import { OfferBuilder, type OfferVersion } from './OfferBuilder';
+import { OfferBuilder, type OfferForm, type OfferVersion } from './OfferBuilder';
 import { ResumeViewer } from './ResumeViewer';
 import { ScheduleInterviewModal, type ExistingInterview } from './ScheduleInterviewModal';
 import { ScorecardForm, type MyScorecard } from './ScorecardForm';
@@ -40,16 +40,19 @@ export interface ProfileData {
     hasResume: boolean;
   };
   applications: { id: string; openingId: string; openingTitle: string; openingLocation: string | null; stageId: string; stageName: string; status: string; role: Role; appliedAt: string; rejectReason: string | null }[];
-  interviews: { id: string; applicationId: string; stageId: string | null; startsAt: string; durationMin: number; timezone: string; mode: 'Video' | 'Phone' | 'In person' | null; locationOrLink: string | null; status: string; panel: { id: string; name: string }[]; onPanel: boolean; mineSubmitted: boolean }[];
+  interviews: { id: string; applicationId: string; stageId: string | null; roundName: string | null; startsAt: string; durationMin: number; timezone: string; mode: 'Video' | 'Phone' | 'In person' | null; locationOrLink: string | null; status: string; panel: { id: string; name: string }[]; onPanel: boolean; mineSubmitted: boolean }[];
+  rounds: { id: string; name: string; openingId: string }[];
   scorecards: { id: string; interviewId: string; interviewer: string; ratings: Record<string, number>; recommendation: string | null; strengths: string | null; concerns: string | null; submittedAt: string | null; score: number | null }[];
   emails: { id: string; subject: string; to: string; status: string; at: string; sendAfter: string | null }[];
   notes: { id: string; body: string; author: string; at: string; visibility: string }[];
   offers: Record<string, OfferVersion[]>;
   events: { id: number; kind: string; at: string; actor: string; detail: string }[];
   people: { id: string; name: string }[];
-  inviteTemplate: { subject: string; body: string } | null;
+  inviteTemplate: { subject: string; body: string; heading: string | null; button_label: string | null; button_link: string | null } | null;
   companyName: string;
   validityDays: number;
+  offerDefaults: { comp_label: 'Stipend' | 'Salary'; working_days_hours: string; probation_months: number; notice_days: number; acceptance_days: number; signatory_name: string; signatory_title: string; today: string; expiry: string };
+  offerMissing: string[];
   senderOk: boolean;
   admin: boolean;
   canSeeComp: boolean;
@@ -296,6 +299,7 @@ function Interviews({ d, manage, refresh }: { d: ProfileData; manage: boolean; r
       <table className="tbl">
         <thead>
           <tr>
+            <th>Round</th>
             <th>When</th>
             <th>Mode</th>
             <th>Panel</th>
@@ -306,6 +310,7 @@ function Interviews({ d, manage, refresh }: { d: ProfileData; manage: boolean; r
         <tbody>
           {d.interviews.map((i) => (
             <tr key={i.id} data-testid="interview-row">
+              <td data-testid="interview-round">{i.roundName ?? 'Interview'}</td>
               <td>{fmtWhen(i.startsAt, i.timezone)}</td>
               <td>
                 {i.mode}
@@ -318,7 +323,7 @@ function Interviews({ d, manage, refresh }: { d: ProfileData; manage: boolean; r
               <td>
                 {manage && ['Scheduled', 'Rescheduled'].includes(i.status) ? (
                   <div className="flex flex-wrap gap-1">
-                    <Button size="sm" onClick={() => setEdit({ id: i.id, startsAt: i.startsAt, durationMin: i.durationMin, timezone: i.timezone, mode: i.mode, locationOrLink: i.locationOrLink, panel: i.panel.map((p) => p.id) })}>
+                    <Button size="sm" onClick={() => setEdit({ id: i.id, stageId: i.stageId, startsAt: i.startsAt, durationMin: i.durationMin, timezone: i.timezone, mode: i.mode, locationOrLink: i.locationOrLink, panel: i.panel.map((p) => p.id) })}>
                       Reschedule
                     </Button>
                     <Button
@@ -358,7 +363,7 @@ function Interviews({ d, manage, refresh }: { d: ProfileData; manage: boolean; r
           ))}
           {!d.interviews.length ? (
             <tr>
-              <td colSpan={5} className="muted">
+              <td colSpan={6} className="muted">
                 No interviews yet.
               </td>
             </tr>
@@ -374,7 +379,9 @@ function Interviews({ d, manage, refresh }: { d: ProfileData; manage: boolean; r
             setEdit(null);
           }}
           applicationId={app.id}
-          stageId={app.stageId}
+          currentStageId={app.stageId}
+          rounds={d.rounds.filter((r) => r.openingId === app.openingId)}
+          takenRoundIds={d.interviews.filter((i) => i.applicationId === app.id && ['Scheduled', 'Rescheduled', 'Completed'].includes(i.status) && i.stageId).map((i) => i.stageId as string)}
           candidateName={d.candidate.full_name}
           openingTitle={app.openingTitle}
           companyName={d.companyName}
@@ -394,6 +401,18 @@ function Scorecards({ d, refresh }: { d: ProfileData; refresh: () => void }) {
   const [open, setOpen] = useState<{ id: string; criteria: Criterion[]; mine: MyScorecard | null } | null>(null);
   const { run, busy } = useRun();
   const mineList = d.interviews.filter((i) => i.onPanel && i.status !== 'Cancelled');
+  // one group per interview round, in the order of the opening's stages
+  const roundOrder = d.rounds.map((r) => r.id);
+  const roundOf = (interviewId: string) => d.interviews.find((i) => i.id === interviewId);
+  const groups = new Map<string, { name: string; cards: ProfileData['scorecards'] }>();
+  for (const s of d.scorecards.filter((x) => x.submittedAt)) {
+    const iv = roundOf(s.interviewId);
+    const key = iv?.stageId ?? 'none';
+    const g = groups.get(key) ?? { name: iv?.roundName ?? 'Interview', cards: [] };
+    g.cards.push(s);
+    groups.set(key, g);
+  }
+  const ordered = [...groups.entries()].sort((a, b) => roundOrder.indexOf(a[0]) - roundOrder.indexOf(b[0]));
   return (
     <div className="grid gap-3">
       {mineList.length ? (
@@ -404,6 +423,7 @@ function Scorecards({ d, refresh }: { d: ProfileData; refresh: () => void }) {
           <div className="card-body grid gap-2">
             {mineList.map((i) => (
               <div key={i.id} className="flex items-center gap-2">
+                <strong>{i.roundName ?? 'Interview'}</strong>
                 <span>{fmtWhen(i.startsAt, i.timezone)}</span>
                 <Pill tone={i.mineSubmitted ? 'ok' : 'warn'}>{i.mineSubmitted ? 'Submitted' : 'Not submitted'}</Pill>
                 <Button
@@ -435,21 +455,29 @@ function Scorecards({ d, refresh }: { d: ProfileData; refresh: () => void }) {
           </div>
         </section>
       ) : null}
-      <section className="card">
-        <div className="card-head">
-          <h3>Submitted by the panel</h3>
-        </div>
-        <div className="card-body grid gap-3">
-          {d.scorecards.filter((s) => s.submittedAt).map((s) => (
-            <div key={s.id} data-testid="scorecard-row">
-              <strong>{s.interviewer}</strong> <Pill>{s.recommendation}</Pill> {s.score != null ? <span className="muted">score {s.score} of 4</span> : null}
-              {s.strengths ? <div className="small">Strengths: {s.strengths}</div> : null}
-              {s.concerns ? <div className="small">Concerns: {s.concerns}</div> : null}
-            </div>
-          ))}
-          {!d.scorecards.some((s) => s.submittedAt) ? <p className="muted m-0">Nothing visible yet. Other interviewers&apos; scorecards show after you submit your own.</p> : null}
-        </div>
-      </section>
+      {ordered.map(([key, g]) => (
+        <section key={key} className="card" data-testid="scorecard-round">
+          <div className="card-head">
+            <h3>{g.name}</h3>
+          </div>
+          <div className="card-body grid gap-3">
+            {g.cards.map((s) => (
+              <div key={s.id} data-testid="scorecard-row">
+                <strong>{s.interviewer}</strong> <Pill>{s.recommendation}</Pill> {s.score != null ? <span className="muted">score {s.score} of 4</span> : null}
+                {s.strengths ? <div className="small">Strengths: {s.strengths}</div> : null}
+                {s.concerns ? <div className="small">Concerns: {s.concerns}</div> : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+      {!ordered.length ? (
+        <section className="card">
+          <div className="card-body">
+            <p className="muted m-0">Nothing visible yet. Other interviewers&apos; scorecards show after you submit your own.</p>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -505,7 +533,8 @@ function OfferTab({ d }: { d: ProfileData }) {
   if (!a) return <p className="muted">No application.</p>;
   const versions = d.offers[a.id] ?? [];
   const canManage = d.admin || a.role === 'hiring_manager';
-  const expiry = new Date(Date.now() + d.validityDays * 86_400_000).toISOString().slice(0, 10);
+  const od = d.offerDefaults;
+  const defaults: OfferForm = { position: a.openingTitle, candidate_address: d.candidate.location ?? '', comp_label: od.comp_label, comp_amount: '', joining_date: '', working_days_hours: od.working_days_hours, probation_months: String(od.probation_months), notice_days: String(od.notice_days), acceptance_days: String(od.acceptance_days), issue_date: od.today, expiry_date: od.expiry, signatory_name: od.signatory_name, signatory_title: od.signatory_title };
   const accepted = versions.find((v) => v.status === 'Accepted');
   return (
     <div className="grid gap-3">
@@ -518,7 +547,7 @@ function OfferTab({ d }: { d: ProfileData }) {
           ))}
         </select>
       ) : null}
-      <OfferBuilder key={a.id} applicationId={a.id} defaults={{ job_title: a.openingTitle, ctc: '', joining_date: '', location: a.openingLocation ?? '', reporting_to: '', probation: '3 months', expiry_date: expiry }} versions={versions} admin={d.admin} canManage={canManage} senderOk={d.senderOk} />
+      <OfferBuilder key={a.id} applicationId={a.id} defaults={defaults} versions={versions} admin={d.admin} canManage={canManage} senderOk={d.senderOk} missingSettings={d.offerMissing} />
       {accepted && d.admin ? (
         <section className="card" data-testid="handoff">
           <div className="card-head">

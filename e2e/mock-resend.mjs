@@ -38,7 +38,7 @@ createServer((req, res) => {
     if (req.method === 'POST' && url === '/emails') {
       if (req.headers.authorization === 'Bearer bad') return send(res, 401, {});
       state.n += 1;
-      state.emails.push({ id: `em_mock_${state.n}`, from: body.from, to: body.to, subject: body.subject, text: body.text, attachments: (body.attachments ?? []).map((a) => a.filename), replyTo: body.reply_to ?? null });
+      state.emails.push({ id: `em_mock_${state.n}`, from: body.from, to: body.to, subject: body.subject, text: body.text, html: body.html ?? null, attachments: (body.attachments ?? []).map((a) => a.filename), attachmentDetails: (body.attachments ?? []).map((a) => ({ filename: a.filename, contentType: a.content_type ?? null, bytes: Buffer.from(a.content ?? '', 'base64').length, startsWith: Buffer.from(a.content ?? '', 'base64').subarray(0, 5).toString('latin1') })), replyTo: body.reply_to ?? null });
       return send(res, 200, { id: `em_mock_${state.n}` });
     }
     return send(res, 404, {});

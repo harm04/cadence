@@ -6,7 +6,10 @@ import { fromLine, whenText } from './emailCore';
 import { fail, fromUnknownError, fromZodError, ok, type ActionResult } from '@/lib/actions/result';
 import { HiringError } from '@/lib/hiring/errors';
 import { buildIcs } from '@/lib/hiring/ics';
-import { renderTemplate } from '@/lib/hiring/mergeFields';
+import { loadBrand } from '@/lib/hiring/brand';
+import { composeEmail } from '@/lib/hiring/compose';
+import { renderEmail, type EmailBrand } from '@/lib/hiring/emailHtml';
+import { loadSystemTemplate } from '@/lib/hiring/templateStore';
 import { dispatchQueued } from '@/lib/hiring/queue';
 import { mergeValues } from '@/lib/hiring/recipients';
 import { loadSender } from '@/lib/hiring/sender';
@@ -14,7 +17,8 @@ import { assertSenderVerified } from '@/lib/hiring/senderGate';
 
 const scheduleInput = z.object({
   applicationId: uuid,
-  stageId: uuid.nullable().optional(),
+  /** The interview round: an interview-kind stage of the candidate's opening. */
+  stageId: uuid,
   startsAt: z.string().datetime({ offset: true, message: 'Pick a date and time.' }),
   durationMin: z.number().int().min(10).max(480).default(45),
   timezone: z.string().min(1).max(60).default('Asia/Kolkata'),
@@ -51,7 +55,7 @@ async function findConflicts(c: Ctx, d: ScheduleInput, candidateId: string, igno
   return [...new Set(out)];
 }
 
-async function mailInvites(c: Ctx, iv: { id: string; application_id: string; starts_at: string; duration_min: number; timezone: string; location_or_link: string | null; ics_uid: string; sequence: number }, method: 'REQUEST' | 'CANCEL', kind: 'interview_invite' | 'reschedule' | 'cancel') {
+async function mailInvites(c: Ctx, iv: { id: string; application_id: string; stage_id: string; starts_at: string; duration_min: number; timezone: string; location_or_link: string | null; ics_uid: string; sequence: number }, method: 'REQUEST' | 'CANCEL', kind: 'interview_invite' | 'reschedule' | 'cancel') {
   const sender = await loadSender(c.adb);
   assertSenderVerified(sender);
   const st = await settings(c.adb);
@@ -61,8 +65,11 @@ async function mailInvites(c: Ctx, iv: { id: string; application_id: string; sta
   const { data: panel } = await c.adb.from('interview_panel').select('users_profile(name, work_email)').eq('interview_id', iv.id);
   const people = ((panel ?? []) as unknown as { users_profile: { name: string; work_email: string | null } }[]).map((p) => p.users_profile).filter((p) => p?.work_email);
   const when = whenText(iv.starts_at, iv.timezone);
+  const { data: stg } = await c.adb.from('opening_stages').select('name').eq('id', iv.stage_id).maybeSingle();
+  const round = (stg?.name as string | undefined) ?? 'Interview';
+  const brand = await loadBrand(c.adb);
   const vals = mergeValues(
-    { applicationId: iv.application_id, candidateName: a.candidates.full_name, email: a.candidates.email, tags: a.candidates.tags ?? [], status: 'Active', openingTitle: a.job_openings.title, interviewAt: when, interviewLink: iv.location_or_link },
+    { applicationId: iv.application_id, candidateName: a.candidates.full_name, email: a.candidates.email, tags: a.candidates.tags ?? [], status: 'Active', openingTitle: a.job_openings.title, interviewRound: round, interviewAt: when, interviewLink: iv.location_or_link },
     { companyName: st.company_name, senderName: sender.from_name || st.company_name },
   );
   const ics = () =>
@@ -73,39 +80,40 @@ async function mailInvites(c: Ctx, iv: { id: string; application_id: string; sta
         method,
         start: new Date(iv.starts_at),
         durationMin: iv.duration_min,
-        summary: `Interview: ${a.candidates.full_name} for ${a.job_openings.title}`,
-        description: `Interview for ${a.job_openings.title}`,
+        summary: `${round}: ${a.candidates.full_name} for ${a.job_openings.title}`,
+        description: `${round} for ${a.job_openings.title}`,
         location: iv.location_or_link ?? undefined,
         organizer: { email: String(sender.from_email), name: sender.from_name ?? undefined },
         attendees: [...(a.candidates.email ? [{ email: a.candidates.email, name: a.candidates.full_name }] : []), ...people.map((p) => ({ email: p.work_email as string, name: p.name }))],
       }),
     ).toString('base64');
   const rows: Record<string, unknown>[] = [];
-  const base = { application_id: iv.application_id, from_email: fromLine(sender), status: 'Queued', sent_by: c.user.id, confirmed_at: new Date().toISOString(), attachments: [{ filename: 'invite.ics', content_b64: ics() }] };
+  const base = { application_id: iv.application_id, from_email: fromLine(sender), status: 'Queued', sent_by: c.user.id, confirmed_at: new Date().toISOString(), attachments: [{ filename: 'invite.ics', content_b64: ics(), content_type: `text/calendar; charset=utf-8; method=${method}` }] };
   if (a.candidates.email && !(a.candidates.tags ?? []).includes('email-bounced')) {
     let subject: string;
     let body: string;
+    let html: string;
     if (kind === 'cancel') {
-      subject = `Cancelled: interview for ${a.job_openings.title}`;
-      body = `Hi ${vals.candidate_first_name},\n\nYour interview for ${a.job_openings.title} on ${when} is cancelled. We will be in touch about next steps.\n\nRegards,\n${vals.sender_name}`;
+      subject = `Cancelled: ${round} for ${a.job_openings.title}`;
+      const text = `Hi ${vals.candidate_first_name},\n\nYour ${round} for ${a.job_openings.title} on ${when} is cancelled. We will be in touch about next steps.\n\nRegards,\n${vals.sender_name}`;
+      const r = renderEmail({ subject, heading: 'Interview cancelled', body: text, brand });
+      body = r.text;
+      html = r.html;
     } else {
-      const { data: t } = await c.adb.from('email_templates').select('subject, body').eq('kind', kind).order('name').limit(1).maybeSingle();
-      if (!t) throw new HiringError('The email template is missing. Add one in Hiring settings.');
-      const s = renderTemplate(t.subject, vals);
-      const b = renderTemplate(t.body, vals);
-      if (s.missing.length || b.missing.length) throw new HiringError(`The template uses a value that is empty: ${[...s.missing, ...b.missing].join(', ')}.`);
-      subject = s.text;
-      body = b.text;
+      const t = await loadSystemTemplate(c.adb, kind);
+      const out = composeEmail(t, vals, brand);
+      if (!out.ok) throw new HiringError(`The template uses a value that is empty: ${out.missing.join(', ')}.`);
+      subject = out.subject;
+      body = out.text;
+      html = out.html;
     }
-    rows.push({ ...base, to_email: a.candidates.email, subject, body_rendered: body });
+    rows.push({ ...base, to_email: a.candidates.email, subject, body_rendered: body, body_html: html });
   }
   for (const p of people) {
-    rows.push({
-      ...base,
-      to_email: p.work_email,
-      subject: `${kind === 'cancel' ? 'Cancelled' : kind === 'reschedule' ? 'Updated' : 'Interview'}: ${a.candidates.full_name} for ${a.job_openings.title}`,
-      body_rendered: `${kind === 'cancel' ? 'This interview is cancelled.' : 'You are on the panel.'}\n\nCandidate: ${a.candidates.full_name}\nOpening: ${a.job_openings.title}\nWhen: ${when}\nWhere: ${iv.location_or_link ?? ''}\n\nThe calendar invite is attached.`,
-    });
+    const subject = `${kind === 'cancel' ? 'Cancelled' : kind === 'reschedule' ? 'Updated' : round}: ${a.candidates.full_name} for ${a.job_openings.title}`;
+    const text = `${kind === 'cancel' ? 'This interview is cancelled.' : 'You are on the panel.'}\n\nCandidate: ${a.candidates.full_name}\nOpening: ${a.job_openings.title}\nRound: ${round}\nWhen: ${when}\nWhere: ${iv.location_or_link ?? ''}\n\nThe calendar invite is attached.`;
+    const r = renderEmail({ subject, heading: kind === 'cancel' ? 'Interview cancelled' : 'Interview panel', body: text, brand: brand as EmailBrand });
+    rows.push({ ...base, to_email: p.work_email, subject, body_rendered: r.text, body_html: r.html });
   }
   if (!rows.length) return 0;
   const { data, error } = await c.adb.from('email_sends').insert(rows).select('id');
@@ -124,13 +132,15 @@ export async function scheduleInterview(raw: z.input<typeof scheduleInput>): Pro
     const app = await openingOfApplication(c, d.applicationId);
     await gate(c, 'hiring.move', app.openingId);
     if (d.sendInvites) assertSenderVerified(await loadSender(c.adb));
+    const { data: round } = await c.adb.from('opening_stages').select('id, kind, opening_id').eq('id', d.stageId).maybeSingle();
+    if (!round || round.opening_id !== app.openingId || round.kind !== 'interview') return fail('Pick one of this opening\'s interview rounds.', { stageId: 'Pick an interview round.' });
     const conflicts = await findConflicts(c, d, app.candidateId);
     if (conflicts.length && !d.force) return ok({ id: null, conflicts, invitesSent: 0 });
     const uid = `${crypto.randomUUID()}@cadence-hiring`;
     const { data, error } = await c.db
       .from('interviews')
-      .insert({ application_id: d.applicationId, stage_id: d.stageId ?? app.stageId, starts_at: d.startsAt, duration_min: d.durationMin, timezone: d.timezone, mode: d.mode, location_or_link: d.locationOrLink, ics_uid: uid, created_by: c.user.id })
-      .select('id, application_id, starts_at, duration_min, timezone, location_or_link, ics_uid, sequence')
+      .insert({ application_id: d.applicationId, stage_id: d.stageId, starts_at: d.startsAt, duration_min: d.durationMin, timezone: d.timezone, mode: d.mode, location_or_link: d.locationOrLink, ics_uid: uid, created_by: c.user.id })
+      .select('id, application_id, stage_id, starts_at, duration_min, timezone, location_or_link, ics_uid, sequence')
       .single();
     if (error || !data) return fail('Could not schedule. Check that you may schedule on this opening.');
     await c.db.from('interview_panel').insert(d.panelUserIds.map((u) => ({ interview_id: data.id, user_id: u })));
@@ -161,13 +171,13 @@ export async function rescheduleInterview(raw: z.input<typeof reschedInput>): Pr
       const { data: pr } = await c.adb.from('interview_panel').select('user_id').eq('interview_id', d.interviewId);
       panel = ((pr ?? []) as { user_id: string }[]).map((r) => r.user_id);
     }
-    const conflicts = await findConflicts(c, { ...d, applicationId: cur.application_id, panelUserIds: panel } as ScheduleInput, app.candidateId, d.interviewId);
+    const conflicts = await findConflicts(c, { ...d, applicationId: cur.application_id, panelUserIds: panel } as unknown as ScheduleInput, app.candidateId, d.interviewId);
     if (conflicts.length && !d.force) return ok({ conflicts, invitesSent: 0 });
     const { data, error } = await c.db
       .from('interviews')
       .update({ starts_at: d.startsAt, duration_min: d.durationMin, timezone: d.timezone, mode: d.mode, location_or_link: d.locationOrLink, sequence: cur.sequence + 1, status: 'Rescheduled' })
       .eq('id', d.interviewId)
-      .select('id, application_id, starts_at, duration_min, timezone, location_or_link, ics_uid, sequence')
+      .select('id, application_id, stage_id, starts_at, duration_min, timezone, location_or_link, ics_uid, sequence')
       .single();
     if (error || !data) return fail('Could not reschedule.');
     if (d.panelUserIds) {
@@ -195,7 +205,7 @@ export async function cancelInterview(interviewId: string, sendNotice: boolean):
       .from('interviews')
       .update({ status: 'Cancelled', sequence: cur.sequence + 1 })
       .eq('id', interviewId)
-      .select('id, application_id, starts_at, duration_min, timezone, location_or_link, ics_uid, sequence')
+      .select('id, application_id, stage_id, starts_at, duration_min, timezone, location_or_link, ics_uid, sequence')
       .single();
     if (error || !data) return fail('Could not cancel.');
     await logEvent(c, cur.application_id, 'interview_cancelled');

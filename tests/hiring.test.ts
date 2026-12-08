@@ -12,8 +12,7 @@ import { assertSenderVerified, SenderNotVerifiedError, statusAfterChange } from 
 import { BOUNCE_TAG, planRecipients } from '@/lib/hiring/recipients';
 import { retainUntil, isDueForAnonymising } from '@/lib/hiring/retention';
 import { scorecardComplete, weightedScore } from '@/lib/hiring/scoring';
-import { buildPdf } from '@/lib/hiring/pdf';
-import { canTransition, offerFields, renderOffer } from '@/lib/hiring/offer';
+import { canTransition, normaliseOfferFields, offerFields } from '@/lib/hiring/offer';
 import { funnel, median, timeToHireDays } from '@/lib/hiring/analytics';
 import { verifySvix } from '@/lib/hiring/webhook';
 import { can } from '@/lib/auth/permissions';
@@ -123,7 +122,7 @@ describe('sender gate', () => {
 });
 
 describe('confirm token', () => {
-  const p: ConfirmPayload = { userId: 'u', from: 'h@example.test', replyTo: null, templateId: 't', subject: 'S', body: 'B', applicationIds: ['a', 'b'], sendAfterHours: 0, exp: Date.now() + 60_000 };
+  const p: ConfirmPayload = { userId: 'u', from: 'h@example.test', replyTo: null, templateId: 't', subject: 'S', body: 'B', heading: null, buttonLabel: null, buttonLink: null, contentHash: 'h', applicationIds: ['a', 'b'], sendAfterHours: 0, exp: Date.now() + 60_000 };
   it('round trips and ignores recipient order', () => {
     expect(verifyConfirm(signConfirm(p))?.applicationIds).toEqual(['a', 'b']);
   });
@@ -142,7 +141,7 @@ describe('confirm token', () => {
 });
 
 describe('recipients', () => {
-  const ctx = { companyName: 'Co', senderName: 'Team' };
+  const ctx = { companyName: 'Co', senderName: 'Team', brand: { companyName: 'Co', logoUrl: null, address: null, website: null } };
   const r = (o: Partial<Parameters<typeof planRecipients>[0][number]>) => ({ applicationId: 'a', candidateName: 'Sam Lee', email: 's@x.test', tags: [], status: 'Active', openingTitle: 'Designer', ...o });
   it('excludes bounced, missing email, rejected and missing merge values, with reasons', () => {
     const out = planRecipients(
@@ -153,7 +152,9 @@ describe('recipients', () => {
     expect(out.send).toHaveLength(0);
     expect(out.excluded.map((e) => e.reason)).toEqual(['Missing merge value', 'No email address', 'Email bounced or marked as spam', 'Already rejected', 'Missing merge value']);
     const ok = planRecipients([r({ applicationId: '1', interviewAt: 'Tue 10 Dec, 11:00' })], { subject: 'Hi {{candidate_first_name}}', body: 'At {{interview_datetime}}' }, ctx);
-    expect(ok.send[0]).toMatchObject({ to: 's@x.test', subject: 'Hi Sam', body: 'At Tue 10 Dec, 11:00' });
+    expect(ok.send[0]).toMatchObject({ to: 's@x.test', subject: 'Hi Sam' });
+    expect(ok.send[0]!.body).toContain('At Tue 10 Dec, 11:00');
+    expect(ok.send[0]!.html).toContain('At Tue 10 Dec, 11:00');
   });
   it('sends once per address', () => {
     const out = planRecipients([r({ applicationId: '1' }), r({ applicationId: '2' })], { subject: 'a', body: 'b' }, ctx);
@@ -175,16 +176,12 @@ describe('offers', () => {
     expect(offerTokenState({ ...row, status: 'Withdrawn' }, a.hash)).toBe('voided');
     expect(offerTokenState(null, a.hash)).toBe('unknown');
   });
-  it('renders fields, blocks missing ones, and the PDF is valid', () => {
-    const f = offerFields.parse({ job_title: 'Designer', ctc: '10 LPA', joining_date: '2027-01-10', location: 'Remote', reporting_to: 'Lead', probation: '3 months', expiry_date: '2026-12-20' });
-    const out = renderOffer('Dear {{candidate_name}}: {{job_title}} {{ctc}} {{nope}}', f, { candidateName: 'Sam', companyName: 'Co', senderName: 'T' });
-    expect(out.text).toBe('Dear Sam: Designer 10 LPA ');
-    expect(out.missing).toEqual(['nope']);
-    const pdf = buildPdf('Line one\n'.repeat(120));
-    expect(pdf.subarray(0, 8).toString()).toBe('%PDF-1.4');
-    expect(pdf.toString('latin1')).toContain('/Count 3');
-    expect(pdf.toString('latin1').trimEnd().endsWith('%%EOF')).toBe(true);
+  it('validates the new offer fields and reads the old shape', () => {
+    const f = offerFields.parse({ position: 'Designer', candidate_address: 'Sample City', comp_label: 'Stipend', comp_amount: 20000, joining_date: '2027-01-10', working_days_hours: 'Mon to Fri', probation_months: 2, notice_days: 15, acceptance_days: 2, issue_date: '2026-12-10', expiry_date: '2026-12-20', signatory_name: 'Sam', signatory_title: 'Director' });
+    expect(f.comp_amount).toBe(20000);
     expect(offerFields.safeParse({}).success).toBe(false);
+    const old = normaliseOfferFields({ job_title: 'Designer', ctc: '10,00,000', joining_date: '2027-01-10', location: 'Remote', reporting_to: 'Lead', probation: '3 months', expiry_date: '2026-12-20' });
+    expect(old).toMatchObject({ legacy: true, position: 'Designer', comp_amount: 1000000, expiry_date: '2026-12-20' });
   });
   it('status transitions', () => {
     expect(canTransition('Draft', 'Approved')).toBe(false);

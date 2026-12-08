@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui';
 import type { Prepared } from '@/lib/actions/hiring/emailCore';
+import { EmailPreview } from './EmailPreview';
 
 /** The confirm step: who gets what, who is left out and why, from which address. Nothing is sent before the button. */
 export function RecipientConfirm({ prepared, busy, confirmLabel, onConfirm, onBack }: { prepared: Prepared; busy: boolean; confirmLabel: string; onConfirm: () => void; onBack: () => void }) {
@@ -48,11 +49,7 @@ export function RecipientConfirm({ prepared, busy, confirmLabel, onConfirm, onBa
           {p ? (
             <div>
               <div className="small muted">Preview for {p.name}</div>
-              <div className="hb-pre">
-                <strong>{p.subject}</strong>
-                {'\n\n'}
-                {p.body}
-              </div>
+              <EmailPreview html={p.html} text={p.body} subject={p.subject} />
             </div>
           ) : null}
         </div>

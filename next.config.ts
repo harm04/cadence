@@ -38,6 +38,9 @@ const csp = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  serverExternalPackages: ['nodemailer', 'pdf-lib', '@pdf-lib/fontkit'],
+  // Round 11: the offer letter PDF reads its fonts from disk at run time.
+  outputFileTracingIncludes: { '/**': ['./lib/hiring/fonts/**'] },
   experimental: {
     // Round 9: never replay an old page payload on back/forward or link clicks.
     staleTimes: { dynamic: 0, static: 0 },

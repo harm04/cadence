@@ -681,7 +681,7 @@ insert into public.candidates (id, full_name, email) select c2, 'Candidate B', '
 insert into public.candidate_comp (candidate_id, expected_ctc, current_ctc) select c1, 900000, 700000 from hids;
 insert into public.applications (id, candidate_id, opening_id, stage_id) select app1, c1, opening, stage from hids;
 insert into public.applications (id, candidate_id, opening_id, stage_id) select app2, c2, opening, stage from hids;
-insert into public.interviews (id, application_id, starts_at, ics_uid) select iv1, app1, now() - interval '1 hour', 'uid-r10@test' from hids;
+insert into public.interviews (id, application_id, stage_id, starts_at, ics_uid) select iv1, app1, stage, now() - interval '1 hour', 'uid-r10@test' from hids;
 insert into public.interview_panel (interview_id, user_id) select iv1, u from hids, unnest(array['00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003']::uuid[]) u;
 
 -- Interviewer: only the assigned candidate, and no salary.
@@ -745,5 +745,71 @@ select pg_temp.act_as(null);
 select public.hiring_anonymise((select c2 from hids));
 select pg_temp.expect((select full_name = 'Anonymised' and email is null and anonymised_at is not null from public.candidates where id = (select c2 from hids)), 'round 10: anonymising erases personal data and keeps the row');
 select pg_temp.expect(exists (select 1 from public.applications where id = (select app2 from hids)), 'round 10: the application row stays for counts');
+
+-- =====================================================================
+-- Round 11: Google SMTP sender, offer letter settings, interview rounds, template keys
+-- =====================================================================
+select pg_temp.act_as(null);
+update public.hiring_sender set provider = 'smtp', smtp_pass_enc = '\x0a0b0c', smtp_pass_last4 = '0000' where id = 1;
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect(pg_temp.fails($q$select smtp_pass_enc from public.hiring_sender$q$), 'round 11: the SMTP password is not readable even by an Admin session');
+select pg_temp.expect(pg_temp.fails($q$select * from public.hiring_sender$q$), 'round 11: select * on the sender fails for browser roles (secret columns)');
+select pg_temp.expect((select provider = 'smtp' and smtp_pass_last4 = '0000' and smtp_host = 'smtp.gmail.com' and smtp_port = 465 from public.hiring_sender), 'round 11: an Admin reads provider, host, port and the last four');
+select pg_temp.act_as(null);
+select pg_temp.expect(
+  exists (select 1 from public.activity_log where entity_type = 'hiring.hiring_sender' and after->>'smtp_pass_enc' = '***')
+  and not exists (select 1 from public.activity_log where entity_type = 'hiring.hiring_sender' and (after::text like '%0a0b0c%' or before::text like '%0a0b0c%')),
+  'round 11: the audit trail masks the SMTP password');
+select pg_temp.expect((select column_default from information_schema.columns where table_name = 'hiring_sender' and column_name = 'provider') like '%smtp%', 'round 11: new senders default to SMTP');
+select pg_temp.expect(pg_temp.fails($q$insert into public.hiring_sender (id, provider) values (2, 'other')$q$), 'round 11: only resend and smtp are valid providers');
+
+-- Offer letter settings are Admin only.
+select pg_temp.act_as('00000000-0000-0000-0000-000000000004');
+select pg_temp.expect((select count(*) from public.offer_letter_settings) = 0, 'round 11: a hiring manager cannot read the offer letter settings');
+select pg_temp.expect(pg_temp.fails($q$update public.offer_letter_settings set company_email = 'x@example.test'$q$) or (select count(*) from public.offer_letter_settings where company_email = 'x@example.test') = 0, 'round 11: a hiring manager cannot change the offer letter settings');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+update public.offer_letter_settings set company_email = 'sender@example.test', logo_path = 'branding/logo.png' where id = 1;
+select pg_temp.expect((select company_email = 'sender@example.test' and default_probation_months = 2 and default_notice_days = 15 and default_acceptance_days = 2 and default_comp_label = 'Stipend' from public.offer_letter_settings), 'round 11: an Admin reads and writes the offer letter settings, with the numeric defaults');
+select pg_temp.expect(exists (select 1 from public.activity_log where entity_type = 'hiring.offer_letter_settings'), 'round 11: offer letter settings changes are audited');
+
+-- Logo and signature files: no browser session can read the branding folder.
+select pg_temp.act_as(null);
+insert into storage.objects (bucket_id, name) values ('hiring-offers', 'branding/logo.png') on conflict do nothing;
+select pg_temp.act_as('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'hiring-offers' and name like 'branding/%') = 0, 'round 11: branding files are unreadable from a browser session, Admin included');
+select pg_temp.act_as('00000000-0000-0000-0000-000000000004');
+select pg_temp.expect((select count(*) from storage.objects where bucket_id = 'hiring-offers' and name like 'branding/%') = 0, 'round 11: branding files are unreadable for a hiring manager');
+select pg_temp.act_as(null);
+select pg_temp.expect('image/png' = any ((select allowed_mime_types from storage.buckets where id = 'hiring-offers')::text[]) and 'image/jpeg' = any ((select allowed_mime_types from storage.buckets where id = 'hiring-offers')::text[]) and 'application/pdf' = any ((select allowed_mime_types from storage.buckets where id = 'hiring-offers')::text[]), 'round 11: the offers bucket takes PNG, JPEG and PDF');
+
+-- Template keys and the built-ins.
+select pg_temp.expect((select count(*) from public.email_templates where system_key in ('interview_invite','reschedule','rejection','offer','offer_reminder')) = 5, 'round 11: the five built-in templates carry system keys');
+select pg_temp.expect(not exists (select 1 from public.email_templates where kind not in ('interview_invite','reschedule','rejection','offer','custom')) and pg_temp.fails($q$insert into public.email_templates (kind, name, subject, body) values ('assignment', 'x', 'x', 'x')$q$), 'round 11: the assignment template kind is gone');
+select pg_temp.expect(pg_temp.fails($q$update public.email_templates set button_label = 'Go' where system_key = 'reschedule'$q$), 'round 11: a button needs both a label and a link');
+select pg_temp.expect((select button_label = 'View and accept offer' and button_link = 'offer_link' from public.email_templates where system_key = 'offer_reminder'), 'round 11: the offer reminder carries its button');
+
+-- The Assignment migration: a fixture with an assignment stage that holds a candidate survives as an interview round, and running 008 twice is safe.
+alter table public.opening_stages drop constraint opening_stages_kind_check;
+alter table public.email_templates drop constraint email_templates_kind_check;
+alter table public.interviews alter column stage_id drop not null;
+insert into public.opening_stages (id, opening_id, name, kind, sort_order) select gen_random_uuid(), opening, 'Assignment', 'assignment', 2 from hids;
+insert into public.opening_stages (id, opening_id, name, kind, sort_order) select gen_random_uuid(), opening, 'Take-home', 'assignment', 3 from hids;
+update public.applications set stage_id = (select s.id from public.opening_stages s where s.name = 'Assignment' and s.opening_id = (select opening from hids)) where id = (select app1 from hids);
+insert into public.interviews (id, application_id, stage_id, starts_at, ics_uid) select gen_random_uuid(), app1, null, now(), 'uid-r11@test' from hids;
+insert into public.email_templates (kind, name, subject, body) values ('assignment', 'Assignment', 'Next step for {{opening_title}}', 'Edited body');
+insert into public.email_templates (kind, name, subject, body) values ('custom', 'Test email', 'Hiring email test', E'This is a test of the hiring sender for {{company_name}}.\n\nRegards,\n{{sender_name}}');
+update public.hiring_settings set stage_template = '[{"name":"Applied","kind":"applied"},{"name":"Assignment","kind":"assignment"},{"name":"Hired","kind":"hired"},{"name":"Rejected","kind":"rejected"}]'::jsonb where id = 1;
+\i supabase/migrations/008_hiring_round11.sql
+\i supabase/migrations/008_hiring_round11.sql
+select pg_temp.expect(not exists (select 1 from public.opening_stages where kind = 'assignment'), 'round 11: no assignment stage remains after the migration');
+select pg_temp.expect((select s.kind = 'interview' and s.name = 'Interview round 1' from public.applications a join public.opening_stages s on s.id = a.stage_id where a.id = (select app1 from hids)), 'round 11: a stage named Assignment that holds a candidate becomes the next free Interview round');
+select pg_temp.expect((select kind = 'interview' from public.opening_stages where name = 'Take-home' and opening_id = (select opening from hids)), 'round 11: a renamed assignment stage keeps its name and becomes an interview round');
+select pg_temp.expect((select count(*) from public.interviews where application_id = (select app1 from hids) and stage_id is null) = 0, 'round 11: interviews without a round take the application stage');
+select pg_temp.expect((select kind = 'custom' and body = 'Edited body' from public.email_templates where name = 'Assignment'), 'round 11: an edited Assignment template is kept as a custom template');
+select pg_temp.expect(not exists (select 1 from public.email_templates where name = 'Test email'), 'round 11: the unmodified seeded Test email is removed');
+select pg_temp.expect((select stage_template->1->>'kind' = 'interview' and stage_template->1->>'name' = 'Interview round 2' from public.hiring_settings where id = 1), 'round 11: the stage template converts assignment entries');
+select pg_temp.expect((select column_default like '%Interview round 2%' from information_schema.columns where table_name = 'hiring_settings' and column_name = 'stage_template'), 'round 11: the stage template default lists two interview rounds');
+select pg_temp.expect(pg_temp.fails($q$insert into public.opening_stages (opening_id, name, kind, sort_order) select opening, 'Nope', 'assignment', 9 from hids$q$), 'round 11: the assignment stage kind is no longer allowed');
+select pg_temp.expect((select count(*) from public.email_templates where system_key is not null) = 5, 'round 11: running the migration twice leaves one row per built-in template');
 
 rollback;

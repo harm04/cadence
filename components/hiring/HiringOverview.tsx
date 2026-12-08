@@ -7,7 +7,7 @@ export interface OverviewData {
   senderOk: boolean;
   openings: { id: string; title: string; status: string; department: string | null; active: number; managerName: string | null }[];
   interviews: { id: string; when: string; tz: string; candidate: string; opening: string; candidateId: string }[];
-  pendingScorecards: { interviewId: string; candidate: string; candidateId: string; when: string }[];
+  pendingScorecards: { interviewId: string; candidate: string; candidateId: string; when: string; round: string }[];
   pendingOffers: { id: string; candidate: string; candidateId: string; title: string }[];
   stale: { candidate: string; candidateId: string; stage: string; days: number }[];
 }
@@ -88,7 +88,7 @@ export function HiringOverview({ d }: { d: OverviewData }) {
               <ul className="m-0 grid gap-2 p-0" style={{ listStyle: 'none' }}>
                 {d.pendingScorecards.map((s) => (
                   <li key={s.interviewId}>
-                    <Link href={`/hiring/candidates/${s.candidateId}?tab=scorecards&interview=${s.interviewId}`}>{s.candidate}</Link> <span className="muted">{fmtWhen(s.when)}</span>
+                    <Link href={`/hiring/candidates/${s.candidateId}?tab=scorecards&interview=${s.interviewId}`}>{s.candidate}</Link> <span data-testid="pending-round">{s.round}</span> <span className="muted">{fmtWhen(s.when)}</span>
                   </li>
                 ))}
               </ul>

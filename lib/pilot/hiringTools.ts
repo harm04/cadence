@@ -13,13 +13,12 @@ import type { ToolOutcome } from './tools';
 const no = (text: string): ToolOutcome => ({ ok: false, changed: false, text });
 const SAFE = (s: string) => s.replace(/[%,()]/g, ' ').trim().slice(0, 80);
 
-export function hiringKind(word: string): 'interview_invite' | 'reschedule' | 'rejection' | 'offer' | 'assignment' | 'custom' | null {
+export function hiringKind(word: string): 'interview_invite' | 'reschedule' | 'rejection' | 'offer' | 'custom' | null {
   const w = word.toLowerCase();
   if (/interview|invite/.test(w)) return 'interview_invite';
   if (/resched/.test(w)) return 'reschedule';
   if (/reject|regret/.test(w)) return 'rejection';
   if (/offer/.test(w)) return 'offer';
-  if (/assign/.test(w)) return 'assignment';
   return w ? 'custom' : null;
 }
 
@@ -118,7 +117,7 @@ export async function runHiringTool(user: StaffUser, call: ToolCall): Promise<To
 
     case 'draft_email': {
       const kind = hiringKind(a.template ?? '');
-      if (!kind) return no('Which email? For example an interview invite, a rejection or an assignment.');
+      if (!kind) return no('Which email? For example an interview invite, a rejection or an offer.');
       const names = (a.candidates ?? '').split(/,| and /i).map((s) => SAFE(s)).filter(Boolean);
       if (!names.length) return no('Which candidates?');
       const ids: string[] = [];

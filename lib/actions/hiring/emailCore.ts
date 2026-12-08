@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { chunk, gate, settings, type Ctx } from './common';
 import { HiringError } from '@/lib/hiring/errors';
 import { dispatchQueued } from '@/lib/hiring/queue';
+import { loadBrand } from '@/lib/hiring/brand';
+import type { ComposeTemplate } from '@/lib/hiring/compose';
 import { planRecipients, type ExcludedRecipient, type PlannedRecipient, type RecipientInput } from '@/lib/hiring/recipients';
 import { loadSender, type SenderRow } from '@/lib/hiring/sender';
 import { assertSenderVerified } from '@/lib/hiring/senderGate';
@@ -26,6 +28,12 @@ export interface Prepared {
   confirmToken: string;
 }
 
+/** What the confirm token vouches for: the exact subject, text and HTML each recipient gets. */
+export function contentHash(send: readonly PlannedRecipient[]): string {
+  const rows = [...send].sort((a, b) => a.applicationId.localeCompare(b.applicationId)).map((r) => [r.applicationId, r.to, r.subject, r.body, r.html]);
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+}
+
 export const fromLine = (s: SenderRow) => (s.from_name ? `${s.from_name} <${s.from_email}>` : String(s.from_email));
 
 export function whenText(startsAt: string, tz: string): string {
@@ -44,13 +52,13 @@ async function loadRecipients(c: Ctx, ids: string[]): Promise<{ inputs: Recipien
     const rows = (data ?? []) as unknown as { id: string; status: string; opening_id: string; candidates: { full_name: string; email: string | null; tags: string[] }; job_openings: { title: string } }[];
     const { data: ivs } = await c.db
       .from('interviews')
-      .select('application_id, starts_at, timezone, location_or_link')
+      .select('application_id, starts_at, timezone, location_or_link, opening_stages(name)')
       .in('application_id', part)
       .in('status', ['Scheduled', 'Rescheduled'])
       .gte('starts_at', new Date().toISOString())
       .order('starts_at');
-    const next = new Map<string, { starts_at: string; timezone: string; location_or_link: string | null }>();
-    for (const i of (ivs ?? []) as { application_id: string; starts_at: string; timezone: string; location_or_link: string | null }[]) if (!next.has(i.application_id)) next.set(i.application_id, i);
+    const next = new Map<string, { starts_at: string; timezone: string; location_or_link: string | null; opening_stages: { name: string } | null }>();
+    for (const i of (ivs ?? []) as unknown as { application_id: string; starts_at: string; timezone: string; location_or_link: string | null; opening_stages: { name: string } | null }[]) if (!next.has(i.application_id)) next.set(i.application_id, i);
     for (const r of rows) {
       openings.add(r.opening_id);
       const iv = next.get(r.id);
@@ -61,6 +69,7 @@ async function loadRecipients(c: Ctx, ids: string[]): Promise<{ inputs: Recipien
         tags: r.candidates.tags ?? [],
         status: r.status,
         openingTitle: r.job_openings.title,
+        interviewRound: iv?.opening_stages?.name ?? null,
         interviewAt: iv ? whenText(iv.starts_at, iv.timezone) : null,
         interviewLink: iv?.location_or_link ?? null,
       });
@@ -70,17 +79,23 @@ async function loadRecipients(c: Ctx, ids: string[]): Promise<{ inputs: Recipien
   return { inputs, openings };
 }
 
-async function resolveContent(c: Ctx, i: Pick<PrepareInput, 'templateId' | 'subject' | 'body'>) {
+async function resolveContent(c: Ctx, i: Pick<PrepareInput, 'templateId' | 'subject' | 'body'>): Promise<ComposeTemplate> {
   let subject = i.subject;
   let body = i.body;
+  let heading: string | null = null;
+  let button_label: string | null = null;
+  let button_link: string | null = null;
   if (i.templateId) {
-    const { data } = await c.db.from('email_templates').select('subject, body').eq('id', i.templateId).maybeSingle();
+    const { data } = await c.db.from('email_templates').select('subject, body, heading, button_label, button_link').eq('id', i.templateId).maybeSingle();
     if (!data) throw new HiringError('That template was not found.');
     subject = subject ?? data.subject;
     body = body ?? data.body;
+    heading = data.heading ?? null;
+    button_label = data.button_label ?? null;
+    button_link = data.button_link ?? null;
   }
   if (!subject?.trim() || !body?.trim()) throw new HiringError('Add a subject and a message.');
-  return { subject, body };
+  return { subject, body, heading, button_label, button_link };
 }
 
 export async function prepareCore(c: Ctx, input: PrepareInput, opts: { allowRejected?: boolean } = {}): Promise<Prepared> {
@@ -91,17 +106,22 @@ export async function prepareCore(c: Ctx, input: PrepareInput, opts: { allowReje
   assertSenderVerified(sender);
   const { inputs, openings } = await loadRecipients(c, ids);
   for (const oid of openings) await gate(c, 'hiring.email', oid);
-  const { subject, body } = await resolveContent(c, input);
+  const tpl = await resolveContent(c, input);
   const st = await settings(c.adb);
-  const plan = planRecipients(inputs, { subject, body }, { companyName: st.company_name, senderName: sender.from_name || st.company_name }, opts);
+  const brand = await loadBrand(c.adb);
+  const plan = planRecipients(inputs, tpl, { companyName: st.company_name, senderName: sender.from_name || st.company_name, brand }, opts);
   const hours = Math.max(0, Math.min(168, Math.floor(input.sendAfterHours ?? 0)));
   const payload: ConfirmPayload = {
     userId: c.user.id,
     from: fromLine(sender),
     replyTo: sender.reply_to,
     templateId: input.templateId ?? null,
-    subject,
-    body,
+    subject: tpl.subject,
+    body: tpl.body,
+    heading: tpl.heading ?? null,
+    buttonLabel: tpl.button_label ?? null,
+    buttonLink: tpl.button_link ?? null,
+    contentHash: contentHash(plan.send),
     applicationIds: ids,
     sendAfterHours: hours,
     exp: Date.now() + 30 * 60_000,
@@ -140,7 +160,9 @@ export async function confirmWithToken(
   const { inputs, openings } = await loadRecipients(c, p.applicationIds);
   for (const oid of openings) await gate(c, 'hiring.email', oid);
   const st = await settings(c.adb);
-  const plan = planRecipients(inputs, { subject: p.subject, body: p.body }, { companyName: st.company_name, senderName: sender.from_name || st.company_name }, { allowRejected: opts.allowRejected });
+  const brand = await loadBrand(c.adb);
+  const plan = planRecipients(inputs, { subject: p.subject, body: p.body, heading: p.heading, button_label: p.buttonLabel, button_link: p.buttonLink }, { companyName: st.company_name, senderName: sender.from_name || st.company_name, brand }, { allowRejected: opts.allowRejected });
+  if (contentHash(plan.send) !== p.contentHash) throw new HiringError('The emails changed since the preview. Review the recipients again.');
   const now = new Date();
   const sendAfter = p.sendAfterHours > 0 ? new Date(now.getTime() + p.sendAfterHours * 3_600_000).toISOString() : null;
   const ids: string[] = [];
@@ -153,6 +175,7 @@ export async function confirmWithToken(
       to_email: r.to,
       subject: r.subject,
       body_rendered: r.body,
+      body_html: r.html,
       status: 'Queued',
       send_after: sendAfter,
       sent_by: c.user.id,

@@ -9,11 +9,20 @@ import { useRun } from './shared';
 export interface StageDraft {
   id?: string;
   name: string;
-  kind: 'applied' | 'screen' | 'interview' | 'assignment' | 'offer' | 'hired' | 'rejected';
+  kind: 'applied' | 'screen' | 'interview' | 'offer' | 'hired' | 'rejected';
   scorecard_template_id: string | null;
   sla_days: number | null;
 }
-const KINDS: StageDraft['kind'][] = ['applied', 'screen', 'interview', 'assignment', 'offer', 'hired', 'rejected'];
+const KINDS: StageDraft['kind'][] = ['applied', 'screen', 'interview', 'offer', 'hired', 'rejected'];
+const KIND_LABEL: Record<StageDraft['kind'], string> = { applied: 'Applied', screen: 'Screen', interview: 'Interview round', offer: 'Offer', hired: 'Hired', rejected: 'Rejected' };
+
+/** "Interview round N" for the smallest N not used by any stage name. */
+export function nextRoundName(rows: Pick<StageDraft, 'name'>[]): string {
+  const used = new Set(rows.map((r) => r.name.trim().toLowerCase()));
+  let n = 1;
+  while (used.has(`interview round ${n}`)) n += 1;
+  return `Interview round ${n}`;
+}
 
 export function StagesEditor({ openingId, initial, templates }: { openingId: string; initial: StageDraft[]; templates: { id: string; name: string }[] }) {
   const router = useRouter();
@@ -40,7 +49,7 @@ export function StagesEditor({ openingId, initial, templates }: { openingId: str
             <select className="inp" aria-label={`Stage ${i + 1} type`} value={s.kind} onChange={(e) => patch(i, { kind: e.target.value as StageDraft['kind'] })}>
               {KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {k}
+                  {KIND_LABEL[k]}
                 </option>
               ))}
             </select>
@@ -65,7 +74,27 @@ export function StagesEditor({ openingId, initial, templates }: { openingId: str
           </div>
         ))}
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => setRows((r) => [...r, { name: '', kind: 'screen', scorecard_template_id: null, sla_days: null }])}>
+          <Button
+            size="sm"
+            disabled={rows.length >= 20}
+            onClick={() =>
+              setRows((r) => {
+                // after the last interview round; with none yet, before the Offer stage (else before Hired)
+                let at = -1;
+                r.forEach((x, i) => {
+                  if (x.kind === 'interview') at = i;
+                });
+                if (at < 0) at = r.findIndex((x) => x.kind === 'offer') - 1;
+                if (at < -1 || (at === -1 && r.findIndex((x) => x.kind === 'offer') < 0)) at = Math.max(0, r.findIndex((x) => x.kind === 'hired') - 1);
+                const n = [...r];
+                n.splice(at + 1, 0, { name: nextRoundName(r), kind: 'interview', scorecard_template_id: null, sla_days: null });
+                return n;
+              })
+            }
+          >
+            Add interview round
+          </Button>
+          <Button size="sm" disabled={rows.length >= 20} onClick={() => setRows((r) => [...r, { name: '', kind: 'screen', scorecard_template_id: null, sla_days: null }])}>
             Add stage
           </Button>
           <Button
@@ -80,7 +109,7 @@ export function StagesEditor({ openingId, initial, templates }: { openingId: str
             Save stages
           </Button>
         </div>
-        <p className="muted small m-0">Hired and Rejected stages stay. A stage with candidates in it cannot be removed.</p>
+        <p className="muted small m-0">Each interview round has its own scorecard. Hired and Rejected stages stay. A stage with candidates or interviews in it cannot be removed.</p>
       </div>
     </section>
   );

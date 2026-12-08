@@ -10,7 +10,7 @@ export async function hiringTick(now: Date): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
 
   const sender = await loadSender(adb);
-  if (sender.domain_status === 'pending' && sender.resend_domain_id) {
+  if ((sender.provider ?? 'resend') === 'resend' && sender.domain_status === 'pending' && sender.resend_domain_id) {
     const since = sender.pending_since ? new Date(sender.pending_since).getTime() : 0;
     if (!since || now.getTime() - since <= 72 * 3_600_000) {
       const { key } = await resolveKey(sender);
@@ -33,6 +33,7 @@ export async function hiringTick(now: Date): Promise<Record<string, unknown>> {
   out.emailsSent = mail.sent;
   out.emailsFailed = mail.failed;
   if (mail.blocked) out.emailsWaitingForSender = mail.blocked;
+  if (mail.waitingForLimit) out.emailsWaitingForDailyLimit = mail.waitingForLimit;
 
   const { data: expired } = await adb.from('offer_letters').update({ status: 'Expired' }).eq('status', 'Sent').lt('token_expires_at', now.toISOString()).select('id');
   out.offersExpired = expired?.length ?? 0;

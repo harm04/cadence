@@ -16,7 +16,7 @@ export default async function OpeningPage({ params, searchParams }: { params: Pr
     db.from('job_openings').select('id, title, status').eq('id', id).maybeSingle(),
     db.from('opening_stages').select('id, name, kind, sla_days').eq('opening_id', id).order('sort_order'),
     db.from('applications').select('id, candidate_id, stage_id, status, stage_entered_at, applied_at, reject_reason, candidates(full_name, email, current_title, current_company, source, tags)').eq('opening_id', id).order('applied_at', { ascending: false }).limit(2000),
-    db.from('email_templates').select('id, kind, name, subject, body').order('name'),
+    db.from('email_templates').select('id, kind, name, subject, body, heading, button_label, button_link').order('name'),
     db.from('opening_team').select('role').eq('opening_id', id).eq('user_id', user.id),
     db.from('hiring_settings').select('rejection_delay_hours').eq('id', 1).maybeSingle(),
   ]);

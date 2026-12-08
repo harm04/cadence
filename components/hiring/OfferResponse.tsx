@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { respondToOffer } from '@/lib/actions/hiring/offers';
 
 /** The candidate's side: accept or decline once. No sign-in; the link is the key. */
-export function OfferResponse({ token, company, candidate, jobTitle, expiry, text }: { token: string; company: string; candidate: string; jobTitle: string; expiry: string; text: string }) {
+export function OfferResponse({ token, company, candidate, position, expiry, details }: { token: string; company: string; candidate: string; position: string; expiry: string; details: { label: string; value: string }[] }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<null | 'accept' | 'decline'>(null);
   const [error, setError] = useState('');
@@ -33,12 +33,24 @@ export function OfferResponse({ token, company, candidate, jobTitle, expiry, tex
       <div>
         <h1 className="th1">Your offer from {company}</h1>
         <p className="muted">
-          {candidate}, {jobTitle}. Please answer by {expiry}.
+          {candidate}, {position}. Please answer by {expiry}.
         </p>
       </div>
-      <div className="hb-pre" data-testid="offer-text">
-        {text}
-      </div>
+      <dl className="grid gap-1 m-0" data-testid="offer-details">
+        {details.map((d) => (
+          <div key={d.label} className="flex gap-2">
+            <dt className="muted" style={{ minWidth: 180 }}>
+              {d.label}
+            </dt>
+            <dd className="m-0">{d.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="m-0">
+        <a className="btn" href={`/offer/${token}/pdf`} target="_blank" rel="noreferrer" data-testid="offer-pdf-link">
+          Download letter (PDF)
+        </a>
+      </p>
       {error ? (
         <p className="err" role="alert">
           {error}

@@ -133,7 +133,7 @@ describe('built-in templates', () => {
   it('schema.sql carries the round 11 migration', () => {
     const sql = read('supabase/schema.sql');
     const mig = read('supabase/migrations/008_hiring_round11.sql');
-    expect(sql.endsWith(mig)).toBe(true);
+    expect(sql.includes(mig)).toBe(true);
   });
 });
 

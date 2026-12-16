@@ -48,7 +48,7 @@ const BODIES: Record<JobKey, (admin: Admin, now: Date) => Promise<Summary>> = {
     const text = total
       ? `Cadence: ${total} weekly-table ${total === 1 ? 'task is' : 'tasks are'} due tomorrow (${formatDay(tomorrow)}). ${busy.map((r) => `${r.name} ${r.n}`).join(', ')}.`
       : `Cadence: nothing is due tomorrow (${formatDay(tomorrow)}).`;
-    const slack = await postSlack(text);
+    const slack = await postSlack('due_reminder', text);
     return { tomorrow, total, perMember: busy, slack };
   },
 
@@ -69,6 +69,7 @@ const BODIES: Record<JobKey, (admin: Admin, now: Date) => Promise<Summary>> = {
     if (error) throw new Error(error.message);
     const res = data as { trackerCells: number; ownTasks: number };
     const slack = await postSlack(
+      'carry_over',
       `Cadence week-end carry over: ${res.trackerCells} Tracker ${res.trackerCells === 1 ? 'task' : 'tasks'} and ${res.ownTasks} own ${res.ownTasks === 1 ? 'task' : 'tasks'} moved to next week (not yet approved).`,
     );
     return { from: prevGuard, to: today, ...res, slack };
@@ -110,7 +111,7 @@ const BODIES: Record<JobKey, (admin: Admin, now: Date) => Promise<Summary>> = {
       : `Cadence link health: no broken proof links${unverified ? `; ${unverified} could not be verified from here` : ''}.`;
     const { data: admins } = await admin.from('users_profile').select('work_email').eq('role', 'admin').eq('is_active', true);
     const [slack, email] = await Promise.all([
-      postSlack(text),
+      postSlack('health', text),
       sendEmail(
         (admins ?? []).map((a) => a.work_email).filter((e): e is string => Boolean(e)),
         `Cadence link health: ${broken.length} broken`,

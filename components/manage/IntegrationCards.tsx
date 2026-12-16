@@ -11,7 +11,7 @@ type Key = IntegrationSummary['key'];
 const LABEL: Record<Key, { name: string; hint: string; placeholder: string }> = {
   groq: { name: 'Groq', hint: 'Main model', placeholder: 'Paste a Groq API key' },
   gemini: { name: 'Gemini', hint: 'Fallback model', placeholder: 'Paste a Gemini API key' },
-  slack: { name: 'Slack', hint: 'Reminders, approvals and health alerts', placeholder: 'https://hooks.slack.com/services/...' },
+  slack: { name: 'Slack', hint: 'Reminders and health alerts', placeholder: 'https://hooks.slack.com/services/...' },
   resend: { name: 'Resend', hint: 'Portal sign-in codes and health email', placeholder: 'Paste a Resend API key' },
 };
 

@@ -8,6 +8,9 @@ import { PageHeader } from '@/components/shell/ShellContext';
 import { ViewOnlyBadge } from '@/components/ui/ViewOnlyBadge';
 import { EntryCard } from '@/components/ops/EntryList';
 import { JobsCard } from '@/components/ops/JobsCard';
+import { SlackCard } from '@/components/ops/SlackCard';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { SLACK_COLUMNS, slackSettingsFromRow } from '@/lib/ops/slack';
 
 export const metadata = { title: 'Ops & playbook' };
 
@@ -40,6 +43,10 @@ export default async function OpsPage() {
   ]);
   if (error) throw new Error(error.message);
   const editor = can(user, 'ops.edit');
+  // Booleans only. Missing row or columns (migration not run) read as ON. Admins only.
+  const slack = can(user, 'settings.manageKeys')
+    ? slackSettingsFromRow((await createAdminClient().from('app_settings').select(SLACK_COLUMNS).eq('id', 1).maybeSingle()).data as Record<string, unknown> | null)
+    : null;
   const jobs = JOB_KEYS.map((k, i) => {
     const r = runs[i]?.data ?? null;
     return {
@@ -76,7 +83,10 @@ export default async function OpsPage() {
         </div>
       )}
       <div className="ops-grid">
-        <JobsCard jobs={jobs} editor={editor} />
+        <div className="grid gap-4" style={{ alignContent: 'start' }}>
+          {slack ? <SlackCard initial={slack} /> : null}
+          <JobsCard jobs={jobs} editor={editor} />
+        </div>
         <section className="card">
           <div className="card-head">
             <span>Proof links not loading</span>

@@ -280,6 +280,10 @@ export type AppSettingsRow = {
   resend_from_email: string | null;
   pilot_model_primary: string | null;
   pilot_model_fallback: string | null;
+  slack_enabled: boolean;
+  slack_due_reminder_enabled: boolean;
+  slack_carry_over_enabled: boolean;
+  slack_health_enabled: boolean;
   updated_by: string | null;
   updated_at: string;
 };
